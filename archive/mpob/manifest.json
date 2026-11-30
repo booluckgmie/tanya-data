@@ -24,11 +24,11 @@
   "sha256": "83cdfcf99839220d"
  },
  "2026": {
-  "rows": 336,
-  "priced_days": 214,
+  "rows": 341,
+  "priced_days": 219,
   "first_priced": "2026-01-02",
-  "last_priced": "2026-11-20",
+  "last_priced": "2026-11-27",
   "source": "MPOB Excel export",
-  "sha256": "ad0af81762ff162c"
+  "sha256": "e5317a521bc86ae9"
  }
 }
