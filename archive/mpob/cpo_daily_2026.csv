@@ -339,6 +339,11 @@ date,price_rm_per_tonne,status
 2026-12-04,4033.00,price
 2026-12-05,,no_trade
 2026-12-06,,public_holiday
+2026-12-07,4022.50,price
+2026-12-08,3909.50,price
+2026-12-09,3931.50,price
+2026-12-10,3980.00,price
+2026-12-11,3977.50,price
 2026-12-12,,no_trade
 2026-12-13,,public_holiday
 2026-12-19,,no_trade
