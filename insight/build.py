@@ -11,6 +11,7 @@ import io
 import json
 import re
 import shutil
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -55,8 +56,14 @@ NUM = r"-?\d+\.\d"
 
 def get(url, timeout=180):
     req = urllib.request.Request(url, headers={"User-Agent": "dosm-insight/0.1"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 3:  # api.data.gov.my limits requests per minute
+                raise
+            time.sleep(65)
 
 
 def dosm(dataset):
@@ -357,7 +364,12 @@ def main():
         "insights": mei_insights(mei) + dosm_insights(d) + peer_insights(p),
     }
     (ROOT / "dist").mkdir(exist_ok=True)
-    (ROOT / "dist" / "insight-data.js").write_bytes(
+    out = ROOT / "dist" / "insight-data.js"
+    if out.exists():  # keep the old build time if no figure changed, so nothing is committed
+        old = json.loads(out.read_text(encoding="utf-8").strip()[len("window.DATA="):-1])
+        if {**old, "built": None} == {**json.loads(json.dumps(data)), "built": None}:
+            data["built"] = old["built"]
+    out.write_bytes(
         ("window.DATA=" + json.dumps(data, separators=(",", ":")) + ";\n").encode("utf-8"))
     shutil.copyfile(ROOT / "app" / "insight.html", ROOT / "dist" / "insight.html")
     print(f"MEI {mei['month']} | API composite {api_latest} | {len(mei['series'])} months | "

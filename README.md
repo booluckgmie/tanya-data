@@ -29,7 +29,7 @@ pip install -r insight/requirements.txt
 python3 insight/build.py            # writes dist/insight.html and dist/insight-data.js
 ```
 
-It does not refresh by itself: run the command and commit `dist/` after a new release. Edit the page in `app/insight.html`. Insight cards come from fixed rules in `insight/build.py`.
+`.github/workflows/refresh-insight.yml` runs it daily and commits `dist/` only when a figure changed; it can also be started by hand from the Actions tab. Edit the page in `app/insight.html`. Insight cards come from fixed rules in `insight/build.py`.
 
 ## What is indexed
 
