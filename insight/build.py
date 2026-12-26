@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache" / "insight"
 DOSM_API = "https://api.data.gov.my/data-catalogue/?id={}&sort=date&limit=100000"
 MEI_PDF = "https://storage.dosm.gov.my/mei/mei_{}.pdf"
+TRADE_PDF = "https://storage.dosm.gov.my/trade/trade_{}_headline_en.pdf"
 BIS_ZIP = "https://data.bis.org/static/bulk/{}_csv_flat.zip"
 WORLD_BANK = "https://api.worldbank.org/v2/country/{}/indicator/{}?format=json&date=2019:2030&per_page=500"
 
@@ -169,6 +170,44 @@ def read_mei():
     }
 
 
+# ---------------------------------------------------------------- trade release
+
+def read_trade_release(ym, exports_bn):
+    """E&E exports and the seasonally adjusted monthly change from the headline bulletin.
+
+    Returns None (card keeps its API-only text) if the bulletin is missing or does not agree with the API.
+    """
+    try:
+        with fitz.open(stream=get(TRADE_PDF.format(ym)), filetype="pdf") as doc:
+            table_text = "\n".join(p.get_text(sort=True) for p in doc)
+            flow_text = "\n".join(p.get_text() for p in doc)  # keeps the two text columns apart
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 404):
+            raise
+        print(f"WARNING: no trade bulletin for {ym}; E&E line skipped")
+        return None
+
+    def row(label):  # year-ago, previous month, this month (RM million), share, change, change %
+        m = re.search(label + r"\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+" + NUM + r"\s+[\d,.()-]+\s+\(?(\d+\.\d)",
+                      table_text)
+        return [float(x.replace(",", "")) for x in m.groups()] if m else None
+
+    total, ee = row(r"Total Exports"), row(r"Electrical & Electronic Products \(E&E\)")
+    if not total or not ee or abs(total[2] / 1000 - exports_bn) > 0.5:
+        print("WARNING: trade bulletin table not read or differs from the API; E&E line skipped")
+        return None
+    sa = re.search(r"seasonally\s+adjusted\s+terms,\s+exports\s+(increased|decreased)\s+by\s+(\d+\.\d)", flow_text)
+    if not sa:
+        print("WARNING: seasonally adjusted sentence not found in trade bulletin")
+    return {
+        "url": TRADE_PDF.format(ym),
+        "ee": ee[2] / 1000, "ee_base": ee[0] / 1000,
+        "ee_share": ee[2] / total[2] * 100,
+        "ee_of_rise": (ee[2] - ee[0]) / (total[2] - total[0]) * 100 if total[2] > total[0] else None,
+        "sa_mom": float(sa.group(2)) * (-1 if sa.group(1) == "decreased" else 1) if sa else None,
+    }
+
+
 # ---------------------------------------------------------------- DOSM API
 
 def read_dosm():
@@ -181,8 +220,8 @@ def read_dosm():
         "cpi": pts(cpi, "inflation_yoy"),
         "unemployment": pts(lfs, "u_rate"),
         "ipi": pts(ipi, "index"),
-        "exports": [[m, round(r["exports"] / 1e9, 2)] for m, r in sorted(trade.items())],
-        "imports": [[m, round(r["imports"] / 1e9, 2)] for m, r in sorted(trade.items())],
+        "exports": [[m, round(r["exports"] / 1e9, 3)] for m, r in sorted(trade.items())],
+        "imports": [[m, round(r["imports"] / 1e9, 3)] for m, r in sorted(trade.items())],
     }
 
 
@@ -299,7 +338,7 @@ def mei_insights(mei):
     return out
 
 
-def dosm_insights(d):
+def dosm_insights(d, trade_release):
     out = []
     for key, name, up_is_good in (("cpi", "Headline inflation", False),
                                   ("unemployment", "Unemployment rate", False),
@@ -317,11 +356,24 @@ def dosm_insights(d):
     m = max(ex)
     base = prev_month(m, 12)
     if base in ex:
+        detail = (f"Base {month_label(base)}: RM{ex[base]:.1f}b. Imports RM{im[m]:.1f}b vs RM{im[base]:.1f}b. "
+                  f"Surplus RM{ex[m] - im[m]:.1f}b vs RM{ex[base] - im[base]:.1f}b. ")
+        before = prev_month(m)
+        detail += f"Month on month: {(ex[m] / ex[before] - 1) * 100:+.1f}% from RM{ex[before]:.1f}b"
+        source = f"DOSM open data, {month_label(m)}"
+        t = trade_release
+        if t and t["sa_mom"] is not None:
+            detail += f" ({t['sa_mom']:+.1f}% seasonally adjusted)"
+        detail += "."
+        if t:
+            detail += (f" Electrical & electronic products: RM{t['ee']:.1f}b, {t['ee_share']:.1f}% of exports, "
+                       f"vs RM{t['ee_base']:.1f}b a year earlier")
+            if t["ee_of_rise"] is not None:
+                detail += f"; {t['ee_of_rise']:.0f}% of the annual rise"
+            detail += "."
+            source += " and External Trade (Headline) bulletin"
         out.append(card("Trade", f"Exports RM{ex[m]:.1f}b, {(ex[m] / ex[base] - 1) * 100:+.1f}% on the year",
-                        f"Base {month_label(base)}: RM{ex[base]:.1f}b. Imports RM{im[m]:.1f}b vs RM{im[base]:.1f}b. "
-                        f"Surplus RM{ex[m] - im[m]:.1f}b vs RM{ex[base] - im[base]:.1f}b. "
-                        f"Three months earlier ({month_label(prev_month(m, 3))}) exports were RM{ex[prev_month(m, 3)]:.1f}b.",
-                        f"DOSM open data, {month_label(m)}", "good" if ex[m] >= ex[base] else "bad"))
+                        detail, source, "good" if ex[m] >= ex[base] else "bad"))
     return out
 
 
@@ -358,10 +410,11 @@ def main():
     api_latest = max(r["date"][:7] for r in dosm("economic_indicators"))
     d = read_dosm()
     p = read_peers()
+    trade_release = read_trade_release(*d["exports"][-1])
     data = {
         "built": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "mei": mei, "api_composite_latest": api_latest, "dosm": d, "peers": p,
-        "insights": mei_insights(mei) + dosm_insights(d) + peer_insights(p),
+        "insights": mei_insights(mei) + dosm_insights(d, trade_release) + peer_insights(p),
     }
     (ROOT / "dist").mkdir(exist_ok=True)
     out = ROOT / "dist" / "insight-data.js"
