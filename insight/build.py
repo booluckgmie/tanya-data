@@ -192,7 +192,7 @@ def read_trade_release(ym, exports_bn):
                       table_text)
         return [float(x.replace(",", "")) for x in m.groups()] if m else None
 
-    total, ee = row(r"Total Exports"), row(r"Electrical & Electronic Products \(E&E\)")
+    total, ee = row(r"Total\s+Exports"), row(r"Electrical\s+&\s+Electronic\s+Products\s+\(E&E\)")
     if not total or not ee or abs(total[2] / 1000 - exports_bn) > 0.5:
         print("WARNING: trade bulletin table not read or differs from the API; E&E line skipped")
         return None
