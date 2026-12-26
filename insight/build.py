@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+"""Collect DOSM + peer-country data and build the Macro insight tab:
+dist/insight.html (copied from app/insight.html) and dist/insight-data.js.
+
+    pip install -r insight/requirements.txt
+    python insight/build.py
+"""
+import csv
+import datetime as dt
+import io
+import json
+import re
+import shutil
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import fitz  # PyMuPDF
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = ROOT / ".cache" / "insight"
+DOSM_API = "https://api.data.gov.my/data-catalogue/?id={}&sort=date&limit=100000"
+MEI_PDF = "https://storage.dosm.gov.my/mei/mei_{}.pdf"
+BIS_ZIP = "https://data.bis.org/static/bulk/{}_csv_flat.zip"
+WORLD_BANK = "https://api.worldbank.org/v2/country/{}/indicator/{}?format=json&date=2019:2030&per_page=500"
+
+# ISO 2-letter code -> (ISO 3-letter code, name)
+PEERS = {
+    "MY": ("MYS", "Malaysia"), "ID": ("IDN", "Indonesia"), "TH": ("THA", "Thailand"),
+    "PH": ("PHL", "Philippines"), "SG": ("SGP", "Singapore"), "VN": ("VNM", "Vietnam"),
+    "CN": ("CHN", "China"), "KR": ("KOR", "South Korea"), "JP": ("JPN", "Japan"),
+    "IN": ("IND", "India"), "US": ("USA", "United States"),
+}
+
+COMPONENTS = {
+    "leading": ["Real money supply, M1", "Bursa Malaysia Industrial Index",
+                "Real imports of semiconductors", "Real imports of other basic precious & non-ferrous metals",
+                "Housing units approved", "Expected sales value, manufacturing", "New companies registered"],
+    "coincident": ["Total employment, manufacturing", "Real salaries & wages, manufacturing",
+                   "Industrial production index", "Real contributions, EPF",
+                   "Capacity utilisation, manufacturing", "Volume index of retail trade"],
+    "lagging": ["Unit labour cost, manufacturing", "New investment projects approved",
+                "New vehicles registered", "Exports of natural gas & crude oil", "CPI for services"],
+}
+# English wording expected for each row, in table order, so a reordered table cannot be mislabelled.
+KEYWORDS = {
+    "leading": ["Money Supply", "Bursa", "Semi", "ferrous", "Housing", "Sales", "Companies"],
+    "coincident": ["Employment", "Salaries", "Production Index", "EPF", "Capacity Utili", "Retail"],
+    "lagging": ["Labour Cost", "Investment Projects", "Vehicles", "Crude Oil", "Services"],
+}
+MONTHS = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogos", "Sep", "Okt", "Nov", "Dis"]
+NUM = r"-?\d+\.\d"
+
+
+def get(url, timeout=180):
+    req = urllib.request.Request(url, headers={"User-Agent": "dosm-insight/0.1"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def dosm(dataset):
+    return json.loads(get(DOSM_API.format(dataset)))
+
+
+def month_label(ym):
+    return dt.date(int(ym[:4]), int(ym[5:7]), 1).strftime("%b %Y")
+
+
+def prev_month(ym, n=1):
+    y, m = int(ym[:4]), int(ym[5:7]) - n
+    while m < 1:
+        y, m = y - 1, m + 12
+    return f"{y}-{m:02d}"
+
+
+# ---------------------------------------------------------------- MEI report
+
+def fetch_latest_mei():
+    """Walk back from the current month to the newest published report (404 = not yet out)."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    ym = dt.date.today().strftime("%Y-%m")
+    for _ in range(9):
+        path = CACHE / f"mei_{ym}.pdf"
+        if path.exists():
+            return ym, path
+        try:
+            path.write_bytes(get(MEI_PDF.format(ym)))
+            return ym, path
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 404):
+                raise
+        ym = prev_month(ym)
+    raise RuntimeError("no MEI report found in the last 9 months")
+
+
+def parse_series(text):
+    """Table 4: monthly composite and diffusion indices since 2000."""
+    rows, year = {}, None
+    row_re = re.compile(rf"^\s*([A-Za-z]+)/[A-Za-z]+\s+((?:{NUM}\s+){{7}}{NUM})\s*$")
+    for line in text.splitlines():
+        y = re.match(r"^\s*(20\d\d)\s*$", line)
+        if y:
+            year = int(y.group(1))
+            continue
+        m = row_re.match(line)
+        if m and year and m.group(1) in MONTHS:
+            v = [float(x) for x in m.group(2).split()]
+            rows[f"{year}-{MONTHS.index(m.group(1)) + 1:02d}"] = {
+                "leading": v[0], "leading_yoy": v[1], "coincident": v[2], "coincident_yoy": v[3],
+                "lagging": v[4], "lagging_yoy": v[5], "leading_diffusion": v[6], "coincident_diffusion": v[7],
+            }
+    return rows
+
+
+def parse_contributions(text):
+    """Tables 1-3: each component's contribution (percentage points) for the last three months."""
+    out = {}
+    for key, table in (("leading", 1), ("coincident", 2), ("lagging", 3)):
+        block = re.search(rf"Table {table}: Contribution(.*?)(?:Table {table + 1}: Contribution|=== PAGE)",
+                          text, re.S)
+        if not block:
+            raise RuntimeError(f"Table {table} not found - report layout changed")
+        triples = re.findall(rf"({NUM})[ \t]+({NUM})[ \t]+({NUM})", block.group(1))
+        names = COMPONENTS[key]
+        pos = 0
+        for word in KEYWORDS[key]:
+            pos = block.group(1).find(word, pos)
+            if pos < 0:
+                raise RuntimeError(f"Table {table}: '{word}' missing or out of order - report layout changed")
+        if len(triples) != len(names) + 1:
+            raise RuntimeError(f"Table {table}: expected {len(names) + 1} rows, got {len(triples)}")
+        rows = [{"name": n, "values": [float(x) for x in t]} for n, t in zip(names, triples)]
+        total = [float(x) for x in triples[-1]]
+        for i in range(3):  # guards against a silently shifted table
+            if abs(sum(r["values"][i] for r in rows) - total[i]) > 0.35:
+                raise RuntimeError(f"Table {table}: components do not add up to the total")
+        out[key] = {"rows": rows, "total": total}
+    return out
+
+
+def read_mei():
+    ym, path = fetch_latest_mei()
+    with fitz.open(path) as doc:
+        text = "\n".join(f"=== PAGE {i + 1}\n{p.get_text(sort=True)}" for i, p in enumerate(doc))
+    series = parse_series(text)
+    if ym not in series:
+        raise RuntimeError(f"Table 4 has no row for {ym} - report layout changed")
+    smooth = re.search(r"remained\s+(above|below)\s+the\s+trend\s+line\s+at\s+(\d+\.\d)", text)
+    if not smooth:
+        print("WARNING: smoothed leading index sentence not found; Outlook card skipped")
+    semi = re.search(r"(\d+\.\d)\s+per\s+cent\s+(rise|increase|decline|decrease)\s+in\s+"
+                     r"Real\s+Imports\s+of\s+Semi", text)
+    if not semi:
+        print("WARNING: semiconductor sentence not found; semiconductor card skipped")
+    return {
+        "semi_yoy": float(semi.group(1)) * (-1 if semi.group(2) in ("decline", "decrease") else 1) if semi else None,
+        "month": ym, "url": MEI_PDF.format(ym), "series": series,
+        "months3": [prev_month(ym, 2), prev_month(ym, 1), ym],
+        "contrib": parse_contributions(text),
+        "smoothed": float(smooth.group(2)) if smooth else None,
+    }
+
+
+# ---------------------------------------------------------------- DOSM API
+
+def read_dosm():
+    cpi = [r for r in dosm("cpi_headline_inflation") if r["division"] == "overall"]
+    lfs = dosm("lfs_month")
+    ipi = [r for r in dosm("ipi") if r["series"] == "growth_yoy"]
+    trade = {r["date"][:7]: r for r in dosm("trade_headline") if r["series"] == "abs"}
+    pts = lambda rows, field: sorted([r["date"][:7], r[field]] for r in rows if r.get(field) is not None)
+    return {
+        "cpi": pts(cpi, "inflation_yoy"),
+        "unemployment": pts(lfs, "u_rate"),
+        "ipi": pts(ipi, "index"),
+        "exports": [[m, round(r["exports"] / 1e9, 2)] for m, r in sorted(trade.items())],
+        "imports": [[m, round(r["imports"] / 1e9, 2)] for m, r in sorted(trade.items())],
+    }
+
+
+# ---------------------------------------------------------------- peers
+
+def bis(flow, unit_prefix=None):
+    zf = zipfile.ZipFile(io.BytesIO(get(BIS_ZIP.format(flow), timeout=300)))
+    reader = csv.reader(io.TextIOWrapper(zf.open(zf.namelist()[0]), encoding="utf-8-sig"))
+    col = {c.split(":")[0]: i for i, c in enumerate(next(reader))}
+    out = {}
+    for row in reader:
+        area = row[col["REF_AREA"]].split(":")[0]
+        if area not in PEERS or not row[col["FREQ"]].startswith("M"):
+            continue
+        if unit_prefix and not row[col["UNIT_MEASURE"]].startswith(unit_prefix):
+            continue
+        month, value = row[col["TIME_PERIOD"]], row[col["OBS_VALUE"]]
+        if month >= "2019-01" and value not in ("", "NaN"):
+            out.setdefault(area, []).append([month, round(float(value), 3)])
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def world_bank(indicator):
+    iso3 = ";".join(v[0] for v in PEERS.values())
+    _, rows = json.loads(get(WORLD_BANK.format(iso3, indicator)))
+    by_iso3 = {v[0]: code for code, v in PEERS.items()}
+    out = {}
+    for r in rows:
+        if r["value"] is not None:
+            out.setdefault(by_iso3[r["countryiso3code"]], {})[r["date"]] = round(r["value"], 2)
+    return out
+
+
+def read_peers():
+    return {
+        "names": {k: v[1] for k, v in PEERS.items()},
+        "cpi": bis("WS_LONG_CPI", "771"),  # 771 = year-on-year change, %
+        "policy_rate": bis("WS_CBPOL"),
+        "gdp": world_bank("NY.GDP.MKTP.KD.ZG"),
+        "unemployment": world_bank("SL.UEM.TOTL.ZS"),  # ILO modelled estimate, comparable across countries
+    }
+
+
+# ---------------------------------------------------------------- insights
+
+def card(topic, title, detail, source, tone="info"):
+    return {"topic": topic, "title": title, "detail": detail, "source": source, "tone": tone}
+
+
+def mei_insights(mei):
+    s, m = mei["series"], mei["month"]
+    cur, prv, ago = s[m], s[prev_month(m)], s[prev_month(m, 12)]
+    src = f"MEI report {month_label(m)}"
+    out = []
+
+    if abs(cur["leading_yoy"] - prv["leading_yoy"]) >= 0.5:
+        slowed = cur["leading_yoy"] < prv["leading_yoy"]
+        detail = f"Index {cur['leading']} vs {prv['leading']} in {month_label(prev_month(m))}."
+        base_jump = (ago["leading"] / s[prev_month(m, 13)]["leading"] - 1) * 100
+        if slowed and cur["leading"] >= prv["leading"] and base_jump >= 0.8:
+            detail += (f" The index did not fall: a year earlier it jumped {base_jump:.1f}% in one month, "
+                       "so the slowdown is mostly a high base.")
+        out.append(card("Leading index",
+                        f"Annual growth {'slowed' if slowed else 'picked up'} from {prv['leading_yoy']}% to {cur['leading_yoy']}%",
+                        detail, src + ", Table 4", "warn" if slowed else "good"))
+
+    rows = mei["contrib"]["leading"]["rows"]
+    total = mei["contrib"]["leading"]["total"][2]
+    up = [r for r in rows if r["values"][2] > 0]
+    down = [r for r in rows if r["values"][2] < 0]
+    for key, name, table in (("leading", "Leading", 1), ("coincident", "Coincident", 2), ("lagging", "Lagging", 3)):
+        part = mei["contrib"][key]
+        change = part["total"][2]
+        top = max(part["rows"], key=lambda r: r["values"][2])
+        if change > 0 and top["values"][2] > change:
+            drag = min(part["rows"], key=lambda r: r["values"][2])
+            out.append(card(f"{name} index", f"{name} index {change:+.1f}% on the month rests on one component",
+                            f"{top['name']} contributed {top['values'][2]:+.1f} pts. Without it the change would be about "
+                            f"{change - top['values'][2]:+.1f}%. Largest offset: {drag['name']} ({drag['values'][2]:+.1f} pts). "
+                            "Contributions are points of the index change, not growth in the component.",
+                            f"{src}, Table {table}", "warn"))
+
+    semi = next(r for r in rows if "semiconductor" in r["name"])
+    if mei["semi_yoy"] is not None:
+        out.append(card("Leading index", f"Semiconductor imports {mei['semi_yoy']:+.1f}% on the year",
+                        f"Monthly contribution: {semi['values'][1]:+.1f} pts in {month_label(mei['months3'][1])}, "
+                        f"{semi['values'][2]:+.1f} pts in {month_label(m)}. "
+                        + ("They lift the annual figure but added nothing in the latest two months."
+                           if semi["values"][1] == semi["values"][2] == 0 else ""),
+                        src + ", summary and Table 1"))
+    out.append(card("Leading index", f"{len(up)} of {len(rows)} components added, {len(down)} subtracted",
+                    f"Diffusion index reads {cur['leading_diffusion']}%. The report does not state its comparison window, "
+                    "so it can differ from this month-on-month count.",
+                    src + ", Tables 1 and 4", "warn" if len(up) < len(down) else "info"))
+
+    for key, name in (("leading", "Leading"), ("coincident", "Coincident"), ("lagging", "Lagging")):
+        if cur[key] >= max(v[key] for k, v in s.items() if k <= m):
+            out.append(card(f"{name} index", f"{name} index at a record high: {cur[key]}",
+                            f"Highest monthly reading since {month_label(min(s))}.", src + ", Table 4", "good"))
+
+    co = mei["contrib"]["coincident"]
+    drags = [r for r in co["rows"] if r["values"][2] < 0]
+    out.append(card("Coincident index",
+                    f"Current activity {co['total'][2]:+.1f}% on the month, {cur['coincident_yoy']:+.1f}% on the year",
+                    ("Drag: " + ", ".join(f"{r['name']} ({r['values'][2]:+.1f} pts)" for r in drags) + "."
+                     if drags else "No component pulled it down."),
+                    src + ", Table 2", "good" if co["total"][2] > 0 else "warn"))
+
+    if mei["smoothed"]:
+        above = mei["smoothed"] >= 100
+        out.append(card("Outlook", f"Smoothed leading index {mei['smoothed']}: {'above' if above else 'below'} trend",
+                        f"The leading index is designed to signal 4-6 months ahead of {month_label(m)}.",
+                        src + ", summary", "good" if above else "bad"))
+    return out
+
+
+def dosm_insights(d):
+    out = []
+    for key, name, up_is_good in (("cpi", "Headline inflation", False),
+                                  ("unemployment", "Unemployment rate", False),
+                                  ("ipi", "Industrial production growth", True)):
+        (_, before), (m, now) = d[key][-2], d[key][-1]
+        diff = round(now - before, 2)
+        tone = "info" if diff == 0 else ("good" if (diff > 0) == up_is_good else "warn")
+        verb = "unchanged at" if diff == 0 else ("up to" if diff > 0 else "down to")
+        year_ago = dict(d[key]).get(prev_month(m, 12))
+        detail = f"Previous month {before:.1f}%"
+        detail += f", a year earlier {year_ago:.1f}%." if year_ago is not None else "."
+        out.append(card(name, f"{name} {verb} {now:.1f}%", detail, f"DOSM open data, {month_label(m)}", tone))
+
+    ex, im = dict(d["exports"]), dict(d["imports"])
+    m = max(ex)
+    base = prev_month(m, 12)
+    if base in ex:
+        out.append(card("Trade", f"Exports RM{ex[m]:.1f}b, {(ex[m] / ex[base] - 1) * 100:+.1f}% on the year",
+                        f"Base {month_label(base)}: RM{ex[base]:.1f}b. Imports RM{im[m]:.1f}b vs RM{im[base]:.1f}b. "
+                        f"Surplus RM{ex[m] - im[m]:.1f}b vs RM{ex[base] - im[base]:.1f}b. "
+                        f"Three months earlier ({month_label(prev_month(m, 3))}) exports were RM{ex[prev_month(m, 3)]:.1f}b.",
+                        f"DOSM open data, {month_label(m)}", "good" if ex[m] >= ex[base] else "bad"))
+    return out
+
+
+def peer_insights(p):
+    out = []
+    cpi = {k: dict(v) for k, v in p["cpi"].items()}
+    common = min(max(v) for v in cpi.values())
+    gaps = [p["names"][k] for k in cpi if common not in cpi[k]]
+    ranked = sorted((k for k in cpi if common in cpi[k]), key=lambda k: cpi[k][common])
+    out.append(card("Peers",
+                    f"Malaysia inflation {cpi['MY'][common]:.1f}% ranks {ranked.index('MY') + 1} of {len(ranked)} (1 = lowest)",
+                    "Lowest to highest: " + ", ".join(f"{p['names'][k]} {cpi[k][common]:.1f}%" for k in ranked) + "."
+                    + (f" Left out, no {month_label(common)} figure: {', '.join(gaps)}." if gaps else ""),
+                    f"BIS consumer prices, {month_label(common)}"))
+
+    rm, rate = p["policy_rate"]["MY"][-1]
+    if rm in cpi["MY"]:
+        out.append(card("Peers", f"Real policy rate about {rate - cpi['MY'][rm]:+.1f}%",
+                        f"Policy rate {rate:.2f}% less headline inflation {cpi['MY'][rm]:.1f}% (backward-looking).",
+                        f"BIS, {month_label(rm)}"))
+
+    year = max(p["gdp"]["MY"])
+    have = {k: v[year] for k, v in p["gdp"].items() if year in v}
+    order = sorted(have, key=have.get, reverse=True)
+    out.append(card("Peers",
+                    f"Malaysia {year} GDP growth {have['MY']:.1f}% ranks {order.index('MY') + 1} of {len(order)} (1 = fastest)",
+                    "Annual actuals: " + ", ".join(f"{p['names'][k]} {have[k]:.1f}%" for k in order) + ".",
+                    f"World Bank, {year}"))
+    return out
+
+
+def main():
+    mei = read_mei()
+    api_latest = max(r["date"][:7] for r in dosm("economic_indicators"))
+    d = read_dosm()
+    p = read_peers()
+    data = {
+        "built": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "mei": mei, "api_composite_latest": api_latest, "dosm": d, "peers": p,
+        "insights": mei_insights(mei) + dosm_insights(d) + peer_insights(p),
+    }
+    (ROOT / "dist").mkdir(exist_ok=True)
+    (ROOT / "dist" / "insight-data.js").write_bytes(
+        ("window.DATA=" + json.dumps(data, separators=(",", ":")) + ";\n").encode("utf-8"))
+    shutil.copyfile(ROOT / "app" / "insight.html", ROOT / "dist" / "insight.html")
+    print(f"MEI {mei['month']} | API composite {api_latest} | {len(mei['series'])} months | "
+          f"{len(data['insights'])} insights")
+    for c in data["insights"]:
+        print(f"- [{c['topic']}] {c['title']}")
+
+
+if __name__ == "__main__":
+    main()

@@ -20,6 +20,17 @@ python3 harvest/verify_links.py     # about 1,400 URLs; results cached 12 hours 
 python3 harvest/build_app.py
 ```
 
+## Macro insight tab
+
+A second exception to "metadata only": `dist/insight.html` shows values. It charts DOSM's leading, coincident and lagging indices and their component contributions (read from the Malaysian Economic Indicators PDF, which is newer than the open data API), headline DOSM series from `api.data.gov.my`, and peer countries from BIS and the World Bank. The search registry is unchanged and still holds no values.
+
+```
+pip install -r insight/requirements.txt
+python3 insight/build.py            # writes dist/insight.html and dist/insight-data.js
+```
+
+It does not refresh by itself: run the command and commit `dist/` after a new release. Edit the page in `app/insight.html`. Insight cards come from fixed rules in `insight/build.py`.
+
 ## What is indexed
 
 | Kind | Source | Records |

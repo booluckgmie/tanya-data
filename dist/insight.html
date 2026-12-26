@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tanya Data: Malaysia macro insight</title>
+<style>
+:root{color-scheme:light;--paper:#EAF0EC;--card:#FAFCFB;--ink:#13262D;--bg:var(--paper);--surface:var(--card);--txt:var(--ink);--line:#C4D1CC;--mut:#50646B;--s1:#257de0;--s2:#f47230;--s3:#00b894;--neg:#ec4647;--ctx:#b5b9c0;--good:#008a17;--warn:#9a6700;--bad:#c62828}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#0D191E;--card:#14252B;--ink:#E5EEEA;--line:#294048;--mut:#98ADB1;--s1:#338ced;--s2:#e76624;--s3:#00a888;--neg:#eb6263;--ctx:#55585f;--good:#3fb950;--warn:#d29922;--bad:#f85149}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:20px 16px 48px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}.brand{font-weight:800;font-size:22px}
+.tabs{display:flex;gap:4px;margin-right:auto;margin-left:12px}.tabs a{color:var(--ink);padding:6px 14px;border-radius:999px;font-size:14px;text-decoration:none;border:1px solid transparent}.tabs a[aria-current="page"]{background:var(--ink);color:var(--paper)}.tabs a:not([aria-current]):hover{border-color:var(--line)}
+h1{margin:0;font-size:22px}h2{font-size:16px;margin:32px 0 10px}h3{font-size:14px;margin:0 0 6px}
+a{color:var(--s1)}
+.mut{color:var(--mut)}.small{font-size:12px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.big{font-size:26px;font-weight:650}
+.tone{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.tone.good{color:var(--good)}.tone.warn{color:var(--warn)}.tone.bad{color:var(--bad)}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+button{background:var(--surface);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 11px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--s1);color:var(--s1);font-weight:600}
+.key{display:inline-flex;align-items:center;gap:6px;margin-right:12px}
+.key i{width:14px;height:3px;border-radius:2px}
+svg{display:block;width:100%;overflow:visible}
+svg text{fill:var(--mut);font-size:11px}
+svg text.v{fill:var(--txt)}
+.chart{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px #0003;display:none;white-space:nowrap;z-index:2}
+details{margin-top:8px}summary{cursor:pointer;color:var(--mut);font-size:12px}
+.scroll{overflow:auto;max-height:300px}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div class="brand">Tanya Data</div><nav class="tabs" aria-label="Sections"><a href="index.html">Find data</a><a href="insight.html" aria-current="page">Macro insight</a></nav></div>
+  <h1>Malaysia Macro Insight</h1>
+  <div class="mut small" id="meta"></div>
+
+  <div class="grid" id="tiles" style="margin-top:16px"></div>
+
+  <h2>What the numbers say</h2>
+  <div class="bar" id="topics"></div>
+  <div class="grid" id="insights" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))"></div>
+
+  <h2>Composite indices (2015 = 100)</h2>
+  <div class="card">
+    <div class="bar" id="range"></div>
+    <div id="legend" class="small"></div>
+    <div class="chart" id="trend"></div>
+    <details><summary>Data table</summary><div class="scroll" id="trend-table"></div></details>
+  </div>
+
+  <h2 id="contrib-h"></h2>
+  <div class="mut small" style="margin:-6px 0 8px">Points each component added to or took from the index's monthly % change. Not growth in the component itself.</div>
+  <div class="bar" id="cmonth"></div>
+  <div class="grid wide">
+    <div class="card"><h3>Leading index</h3><div id="c-leading"></div></div>
+    <div class="card"><h3>Coincident index</h3><div id="c-coincident"></div></div>
+    <div class="card"><h3>Lagging index</h3><div id="c-lagging"></div></div>
+  </div>
+
+  <h2>Against other countries</h2>
+  <div class="mut small" style="margin:-6px 0 8px">Only measures with a common definition. DOSM's leading index is not compared: other countries build theirs differently.</div>
+  <div class="bar" id="metric"></div>
+  <div class="card"><h3 id="peer-h"></h3><div id="peers"></div><div class="mut small" id="peer-note"></div></div>
+
+  <h2>Sources</h2>
+  <div class="card small" id="sources"></div>
+</main>
+
+<script src="insight-data.js"></script>
+<script>
+const D=window.DATA;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const ml=m=>MON[+m.slice(5,7)-1]+' '+m.slice(0,4);
+const sign=v=>(v>0?'+':'')+v.toFixed(1);
+function seg(el,items,current,pick){
+  el.innerHTML=items.map(([k,l])=>`<button data-k="${esc(k)}" aria-pressed="${k===current}">${esc(l)}</button>`).join('');
+  el.onclick=e=>{const k=e.target.dataset.k;if(k===undefined)return;
+    [...el.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));pick(k)};
+}
+
+if(!D){$('#meta').textContent='insight-data.js not found. Run: python insight/build.py';throw new Error('no data')}
+const M=D.mei, S=M.series, months=Object.keys(S).sort();
+const SERIES=[['leading','Leading','var(--s1)'],['coincident','Coincident','var(--s2)'],['lagging','Lagging','var(--s3)']];
+
+$('#meta').innerHTML=`Unofficial. Built ${esc(D.built)} from DOSM, BIS and World Bank. Latest indicator report: <a href="${esc(M.url)}" target="_blank" rel="noopener">${ml(M.month)}</a>.`;
+
+// ---- tiles
+const last=a=>a[a.length-1];
+const tile=(label,value,sub,when)=>`<div class="card"><div class="mut">${label}</div><div class="big">${value}</div><div class="small">${sub}</div><div class="small mut">${when}</div></div>`;
+const cur=S[M.month];
+const dtile=(label,key)=>{const[m,v]=last(D.dosm[key]),p=D.dosm[key].at(-2)[1];
+  return tile(label,v.toFixed(1)+'%',`${sign(v-p)} pts on previous month`,ml(m))};
+$('#tiles').innerHTML=SERIES.map(([k,l])=>tile(l+' index',cur[k].toFixed(1),`${sign(cur[k+'_yoy'])}% year on year`,ml(M.month))).join('')
+  +dtile('Headline inflation','cpi')+dtile('Unemployment rate','unemployment')+dtile('Industrial production, y/y','ipi');
+
+// ---- insights
+const TONE={good:'▲ positive',warn:'● watch',bad:'▼ negative',info:'● note'};
+const topics=['All',...new Set(D.insights.map(i=>i.topic))];
+function drawInsights(t){
+  $('#insights').innerHTML=D.insights.filter(i=>t==='All'||i.topic===t).map(i=>
+    `<div class="card"><div class="tone ${i.tone}">${TONE[i.tone]} · ${esc(i.topic)}</div><h3 style="margin-top:4px">${esc(i.title)}</h3><div>${esc(i.detail)}</div><div class="small mut" style="margin-top:6px">${esc(i.source)}</div></div>`).join('');
+}
+seg($('#topics'),topics.map(t=>[t,t]),'All',drawInsights);drawInsights('All');
+
+// ---- trend
+let range='10';
+function drawTrend(){
+  const el=$('#trend'), ms=range==='all'?months:months.slice(-(+range*12+1));
+  const W=el.clientWidth,H=280,L=34,R=44,T=10,B=22;
+  const vals=ms.flatMap(m=>SERIES.map(s=>S[m][s[0]]));
+  const step=(Math.max(...vals)-Math.min(...vals))>40?20:10;
+  const lo=Math.floor(Math.min(...vals)/step)*step, hi=Math.ceil(Math.max(...vals)/step)*step;
+  const x=i=>L+i*(W-L-R)/(ms.length-1), y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
+  let g='';
+  for(let v=lo;v<=hi;v+=step) g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  const years=ms.map((m,i)=>[m,i]).filter(([m])=>m.endsWith('-01'));
+  const every=Math.max(1,Math.ceil(years.length/(W/60)));
+  years.filter((_,i)=>i%every===0).forEach(([m,i])=>g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${m.slice(0,4)}</text>`);
+  // end labels, pushed apart so they never collide
+  const ends=SERIES.map(([k,,c])=>({c,v:S[last(ms)][k],y:y(S[last(ms)][k])})).sort((a,b)=>a.y-b.y);
+  ends.forEach((e,i)=>{if(i&&e.y-ends[i-1].y<13)e.y=ends[i-1].y+13});
+  SERIES.forEach(([k,,c])=>g+=`<path fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" d="M${ms.map((m,i)=>x(i)+','+y(S[m][k])).join('L')}"/>`);
+  ends.forEach(e=>g+=`<circle cx="${W-R+7}" cy="${e.y}" r="3" fill="${e.c}"/><text class="v" x="${W-R+13}" y="${e.y+4}">${e.v.toFixed(0)}</text>`);
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Leading, coincident and lagging indices over time">${g}<line class="cross" y1="${T}" y2="${H-B}" stroke="var(--mut)" visibility="hidden"/></svg><div class="tip"></div>`;
+  const svg=el.querySelector('svg'),tip=el.querySelector('.tip'),cross=el.querySelector('.cross');
+  svg.onpointermove=e=>{
+    const px=e.clientX-svg.getBoundingClientRect().left;
+    const i=Math.max(0,Math.min(ms.length-1,Math.round((px-L)/(W-L-R)*(ms.length-1))));
+    cross.setAttribute('x1',x(i));cross.setAttribute('x2',x(i));cross.setAttribute('visibility','visible');
+    tip.innerHTML=`<b>${ml(ms[i])}</b><br>`+SERIES.map(([k,l,c])=>`<span class="key"><i style="background:${c}"></i>${l} ${S[ms[i]][k]} (${sign(S[ms[i]][k+'_yoy'])}% y/y)</span>`).join('<br>');
+    tip.style.display='block';
+    tip.style.left=Math.max(0,x(i)+tip.offsetWidth+14>W?x(i)-tip.offsetWidth-10:x(i)+10)+'px';tip.style.top='10px';
+  };
+  svg.onpointerleave=()=>{tip.style.display='none';cross.setAttribute('visibility','hidden')};
+  $('#trend-table').innerHTML=`<table><tr><th>Month</th>${SERIES.map(s=>`<th>${s[1]}</th><th>y/y %</th>`).join('')}</tr>${[...ms].reverse().map(m=>`<tr><td>${ml(m)}</td>${SERIES.map(([k])=>`<td>${S[m][k]}</td><td>${S[m][k+'_yoy']}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+$('#legend').innerHTML=SERIES.map(([,l,c])=>`<span class="key"><i style="background:${c}"></i>${l}</span>`).join('');
+seg($('#range'),[['3','3 years'],['10','10 years'],['all','Since 2000']],range,k=>{range=k;drawTrend()});
+
+// ---- horizontal bars, zero baseline
+function bars(el,rows,fmt){
+  // narrow screens: name sits above its bar instead of being cut off
+  const W=el.clientWidth,stack=W<420,rh=stack?42:30,lw=stack?0:Math.min(230,W*.45),pad=40,H=rows.length*rh;
+  const lo=Math.min(0,...rows.map(r=>r.v)),hi=Math.max(0,...rows.map(r=>r.v));
+  const x=v=>lw+(lo<0?pad:8)+(v-lo)/((hi-lo)||1)*(W-lw-(lo<0?pad:8)-pad);
+  const chars=stack?99:Math.floor(lw/6);
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img">${rows.map((r,i)=>{
+    const a=x(0),b=x(r.v),top=i*rh+(stack?19:7),h=16,w=Math.abs(b-a),rad=Math.min(4,w),dir=r.v<0?-1:1;
+    const bar=w<.5?'':`<path fill="${r.c}" d="M${a},${top}H${b-dir*rad}q${dir*rad},0 ${dir*rad},${rad}v${h-2*rad}q0,${rad} ${-dir*rad},${rad}H${a}Z"/>`;
+    const name=r.n.length>chars?r.n.slice(0,chars-1)+'…':r.n;
+    return `<g><title>${esc(r.n)}: ${fmt(r.v)}</title><rect x="0" y="${i*rh}" width="${W}" height="${rh}" fill="transparent"/><text x="${stack?0:lw}" y="${stack?top-5:top+12}" text-anchor="${stack?'start':'end'}">${esc(name)}</text>${bar}<text class="v" x="${b+dir*5}" y="${top+12}" text-anchor="${dir<0?'end':'start'}">${fmt(r.v)}</text></g>`}).join('')}
+    ${rows.map((r,i)=>`<line x1="${x(0)}" x2="${x(0)}" y1="${i*rh+(stack?17:0)}" y2="${(i+1)*rh-(stack?3:0)}" stroke="var(--mut)"/>`).join('')}</svg>`;
+}
+
+// ---- contributions
+let ci=2;
+function drawContrib(){
+  $('#contrib-h').textContent='What moved the index, '+ml(M.months3[ci]);
+  for(const k of ['leading','coincident','lagging'])
+    bars($('#c-'+k),M.contrib[k].rows.map(r=>({n:r.name,v:r.values[ci],c:r.values[ci]<0?'var(--neg)':'var(--s1)'}))
+      .concat({n:'Total index change (%)',v:M.contrib[k].total[ci],c:'var(--ctx)'}),sign);
+}
+seg($('#cmonth'),M.months3.map((m,i)=>[String(i),ml(m)]),'2',k=>{ci=+k;drawContrib()});
+
+// ---- peers
+const P=D.peers;
+const METRICS={
+  cpi:{label:'Inflation',title:'Consumer price inflation, y/y %',monthly:true,src:'BIS'},
+  policy_rate:{label:'Policy rate',title:'Central bank policy rate, %',monthly:true,src:'BIS'},
+  gdp:{label:'GDP growth',title:'Real GDP growth, annual %',src:'World Bank'},
+  unemployment:{label:'Unemployment',title:'Unemployment rate, % (ILO modelled estimate)',src:'World Bank'},
+};
+let metric='cpi';
+function drawPeers(){
+  const cfg=METRICS[metric],data=P[metric];
+  const rows=[],missing=[];let when;
+  if(cfg.monthly){
+    for(const k in P.names){const s=data[k];
+      if(!s){missing.push(P.names[k]);continue}
+      const[m,v]=last(s);rows.push({k,v,n:`${P.names[k]} (${ml(m)})`})}
+    when='Latest month each country has published.';
+  }else{
+    const year=Object.keys(data.MY).sort().pop();
+    for(const k in P.names){const v=data[k]?.[year];
+      if(v===undefined){missing.push(P.names[k]);continue}
+      rows.push({k,v,n:P.names[k]})}
+    when='Year '+year+'.';
+  }
+  rows.sort((a,b)=>b.v-a.v);rows.forEach(r=>r.c=r.k==='MY'?'var(--s1)':'var(--ctx)');
+  $('#peer-h').textContent=cfg.title;
+  bars($('#peers'),rows,v=>v.toFixed(metric==='policy_rate'?2:1));
+  $('#peer-note').textContent=`Source: ${cfg.src}. ${when}${missing.length?' No data: '+missing.join(', ')+'.':''}`;
+}
+seg($('#metric'),Object.entries(METRICS).map(([k,v])=>[k,v.label]),metric,k=>{metric=k;drawPeers()});
+
+$('#sources').innerHTML=`<ul style="margin:0;padding-left:18px">
+<li>Composite indices and contributions: <a href="${esc(M.url)}">DOSM Malaysian Economic Indicators, ${ml(M.month)}</a> (PDF, Tables 1 to 4). DOSM's open data API stops at ${ml(D.api_composite_latest)} for these indices, so the report is used.</li>
+<li>Inflation, unemployment, industrial production, trade: <a href="https://data.gov.my/data-catalogue">data.gov.my API</a>.</li>
+<li>Country inflation and policy rates: <a href="https://data.bis.org/bulkdownload">BIS bulk downloads</a>.</li>
+<li>Country GDP and unemployment: <a href="https://data.worldbank.org">World Bank</a>.</li>
+<li>Insight text is generated by fixed rules in insight/build.py, not written by a person. Check the source before quoting.</li></ul>`;
+
+let t;const redraw=()=>{drawTrend();drawContrib();drawPeers()};
+addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(redraw,150)});
+redraw();
+</script>
+</body>
+</html>

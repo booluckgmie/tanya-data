@@ -28,7 +28,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 0;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;margin-right:auto;margin-left:12px}.tabs a{padding:6px 14px;border-radius:999px;font-size:14px;text-decoration:none;border:1px solid transparent}.tabs a[aria-current="page"]{background:var(--ink);color:var(--paper)}.tabs a:not([aria-current]):hover{border-color:var(--line)}
 .brand{font:800 22px/1 var(--display);letter-spacing:-.01em}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
 .seg button{border:0;background:none;padding:6px 14px;font-size:14px}
@@ -143,11 +144,12 @@ summary{cursor:pointer;font-weight:600;font-size:14.5px}
 <body>
 <div class="wrap">
   <div class="top"><div class="brand">Tanya Data</div>
+    <nav class="tabs" aria-label="Sections"><a href="index.html" aria-current="page">Find data</a><a href="insight.html">Macro insight</a></nav>
     <div class="seg" role="group" aria-label="Language of dataset titles and descriptions"><button data-lang="en" aria-pressed="true">English</button><button data-lang="ms" aria-pressed="false">Bahasa Malaysia</button></div></div>
 </div>
 <header class="hero"><div class="wrap">
   <h1>Ask a question. Get the official dataset.</h1>
-  <p class="lede">Write it the way you would say it, in English, Bahasa Malaysia or both. Tanya Data points you to the right official dataset and tells you honestly when none exists. Every figure stays at its source.</p>
+  <p class="lede">Write it the way you would say it, in English, Bahasa Malaysia or both. Tanya Data points you to the right official dataset and tells you honestly when none exists. Search results never copy figures; they stay at their source.</p>
   <form id="f" role="search"><label class="sr" for="q">Your question</label><input id="q" type="search" autocomplete="off" placeholder="e.g. Is rent getting more expensive?"><button class="go" type="submit">Find data</button></form>
   <div id="ex" aria-label="Example questions"></div>
   <div class="kinds"><span id="kl">Show</span><div class="seg" id="kindseg" role="group" aria-labelledby="kl"></div></div>
