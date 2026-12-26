@@ -1,1 +1,4 @@
-pymupdf==1.25.1  # PDF parsing depends on text layout; test before upgrading
+# PDF parsing depends on text layout; test before upgrading any of these
+markitdown[pdf]==0.1.10
+pdfminer.six==20260107
+pdfplumber==0.11.11

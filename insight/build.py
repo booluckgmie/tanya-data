@@ -17,7 +17,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-import fitz  # PyMuPDF
+from markitdown import MarkItDown
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache" / "insight"
@@ -82,6 +82,12 @@ def prev_month(ym, n=1):
     return f"{y}-{m:02d}"
 
 
+def pdf_text(pdf_bytes):
+    """PDF to text with markitdown, with table pipes and rule rows removed so rows read as plain lines."""
+    md = MarkItDown().convert_stream(io.BytesIO(pdf_bytes), file_extension=".pdf").text_content
+    return "\n".join(line.replace("|", " ") for line in md.splitlines() if not re.fullmatch(r"[|\s:-]*-[|\s:-]*", line))
+
+
 # ---------------------------------------------------------------- MEI report
 
 def fetch_latest_mei():
@@ -104,13 +110,24 @@ def fetch_latest_mei():
 
 def parse_series(text):
     """Table 4: monthly composite and diffusion indices since 2000."""
-    rows, year = {}, None
+    rows, year, pending = {}, None, None
     row_re = re.compile(rf"^\s*([A-Za-z]+)/[A-Za-z]+\s+((?:{NUM}\s+){{7}}{NUM})\s*$")
     for line in text.splitlines():
         y = re.match(r"^\s*(20\d\d)\s*$", line)
         if y:
             year = int(y.group(1))
             continue
+        # a table break can leave the month label alone on one line and its eight values on the next
+        label = re.match(r"^\s*([A-Za-z]+/[A-Za-z]+)\s*$", line)
+        if label:
+            pending = label.group(1)
+            continue
+        if pending:
+            if not line.strip():
+                continue
+            if re.match(r"^\s*-?\d", line):
+                line = f"{pending} {line}"
+            pending = None
         m = row_re.match(line)
         if m and year and m.group(1) in MONTHS:
             v = [float(x) for x in m.group(2).split()]
@@ -125,7 +142,7 @@ def parse_contributions(text):
     """Tables 1-3: each component's contribution (percentage points) for the last three months."""
     out = {}
     for key, table in (("leading", 1), ("coincident", 2), ("lagging", 3)):
-        block = re.search(rf"Table {table}: Contribution(.*?)(?:Table {table + 1}: Contribution|=== PAGE)",
+        block = re.search(rf"Table {table}: Contribution(.*?)(?:Table {table + 1}: Contribution|Chart 1:)",
                           text, re.S)
         if not block:
             raise RuntimeError(f"Table {table} not found - report layout changed")
@@ -149,11 +166,14 @@ def parse_contributions(text):
 
 def read_mei():
     ym, path = fetch_latest_mei()
-    with fitz.open(path) as doc:
-        text = "\n".join(f"=== PAGE {i + 1}\n{p.get_text(sort=True)}" for i, p in enumerate(doc))
+    text = pdf_text(path.read_bytes())
     series = parse_series(text)
     if ym not in series:
         raise RuntimeError(f"Table 4 has no row for {ym} - report layout changed")
+    last = int(ym[:4]) * 12 + int(ym[5:7])
+    expected = last - 2000 * 12  # every month from Jan 2000 to the report month
+    if len(series) != expected:
+        raise RuntimeError(f"Table 4: read {len(series)} months, expected {expected} - report layout changed")
     smooth = re.search(r"remained\s+(above|below)\s+the\s+trend\s+line\s+at\s+(\d+\.\d)", text)
     if not smooth:
         print("WARNING: smoothed leading index sentence not found; Outlook card skipped")
@@ -178,9 +198,7 @@ def read_trade_release(ym, exports_bn):
     Returns None (card keeps its API-only text) if the bulletin is missing or does not agree with the API.
     """
     try:
-        with fitz.open(stream=get(TRADE_PDF.format(ym)), filetype="pdf") as doc:
-            table_text = "\n".join(p.get_text(sort=True) for p in doc)
-            flow_text = "\n".join(p.get_text() for p in doc)  # keeps the two text columns apart
+        text = pdf_text(get(TRADE_PDF.format(ym)))
     except urllib.error.HTTPError as e:
         if e.code not in (403, 404):
             raise
@@ -189,14 +207,19 @@ def read_trade_release(ym, exports_bn):
 
     def row(label):  # year-ago, previous month, this month (RM million), share, change, change %
         m = re.search(label + r"\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+" + NUM + r"\s+[\d,.()-]+\s+\(?(\d+\.\d)",
-                      table_text)
+                      text)
         return [float(x.replace(",", "")) for x in m.groups()] if m else None
 
     total, ee = row(r"Total\s+Exports"), row(r"Electrical\s+&\s+Electronic\s+Products\s+\(E&E\)")
     if not total or not ee or abs(total[2] / 1000 - exports_bn) > 0.5:
         print("WARNING: trade bulletin table not read or differs from the API; E&E line skipped")
         return None
-    sa = re.search(r"seasonally\s+adjusted\s+terms,\s+exports\s+(increased|decreased)\s+by\s+(\d+\.\d)", flow_text)
+    # The bulletin's two columns come out on shared lines: the sentence finishes on the line after it starts.
+    # Its closing level must be close to the month's exports, so a neighbouring column's figure is not taken.
+    sa = re.search(r"seasonally\s+adjusted\s+terms,\s+exports[^\n]*?\n?[^\n]*?(increased|decreased)\s+by\s+"
+                   r"(\d+\.\d)\s+per\s+cent\s+to\s+RM(\d+\.\d)\s+billion", text)
+    if sa and abs(float(sa.group(3)) / exports_bn - 1) > 0.15:
+        sa = None
     if not sa:
         print("WARNING: seasonally adjusted sentence not found in trade bulletin")
     return {
