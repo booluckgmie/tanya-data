@@ -36,6 +36,50 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mut);font-size:12px}
 table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
 th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right}
 th:first-child,td:first-child{text-align:left}
+
+/* ---- weather */
+.sky{position:relative;overflow:hidden;border-radius:16px;padding:22px;margin-top:16px;color:#0d2230;min-height:190px;background:linear-gradient(160deg,#8fd0ff,#e8f6ff)}
+.sky.partly{background:linear-gradient(160deg,#a9c3d9,#eef2f5)}.sky.rain{background:linear-gradient(160deg,#9aacc0,#d5dbe2)}
+.sky h2{margin:0;font-size:clamp(22px,4vw,34px);line-height:1.15;max-width:75%}
+.sky p{margin:6px 0 12px;max-width:70%}
+.sig{position:relative;display:flex;gap:6px;flex-wrap:wrap;z-index:1}
+.sig span{background:#ffffffc9;border-radius:999px;padding:3px 10px;font-size:12.5px}
+.sun{position:absolute;right:34px;top:28px;width:74px;height:74px;border-radius:50%;background:#ffc93c;box-shadow:0 0 40px 12px #ffd86699}
+.sun::before{content:"";position:absolute;inset:-22px;border-radius:50%;background:repeating-conic-gradient(#ffc93c 0 8deg,transparent 8deg 30deg);-webkit-mask:radial-gradient(circle,transparent 52px,#000 53px);mask:radial-gradient(circle,transparent 52px,#000 53px)}
+.cloud{position:absolute;width:96px;height:30px;border-radius:30px;background:#fff;opacity:.9;right:-20px;top:70px}
+.cloud::before{content:"";position:absolute;width:46px;height:46px;border-radius:50%;background:#fff;left:22px;top:-22px}
+.cloud.c2{right:90px;top:22px;transform:scale(.6)}
+.drop{position:absolute;top:96px;width:2px;height:12px;background:#2c5d8a;border-radius:2px}
+/* ---- tiles, cards */
+.card{transition:transform .18s,box-shadow .18s}
+#tiles .card:hover,#insights .card:hover{transform:translateY(-4px);box-shadow:0 10px 24px #0002}
+.spark{width:100%;height:34px;margin-top:6px}
+/* ---- race */
+.race{position:relative;margin-bottom:8px}
+.lane{position:absolute;left:0;right:0;height:28px;display:grid;grid-template-columns:minmax(90px,140px) 1fr 46px;align-items:center;gap:8px;font-size:12.5px}
+.lane b{text-align:right;font-weight:500}.lane i{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--ctx);min-width:2px}
+.lane.me i{background:var(--s1)}.lane.me b,.lane.me em{font-weight:800}.lane.neg i{background:var(--neg)}
+.lane em{font-style:normal;font-variant-numeric:tabular-nums}
+#race-month{font-size:30px;font-weight:800;line-height:1;margin-left:auto;font-variant-numeric:tabular-nums}
+#race-range{flex:1;min-width:140px;accent-color:var(--s1)}
+@media (prefers-reduced-motion:no-preference){
+  .sun::before{animation:spin 24s linear infinite}
+  .cloud{animation:drift 9s ease-in-out infinite alternate}.cloud.c2{animation-duration:13s}
+  .drop{animation:fall .9s linear infinite}
+  #insights .card{animation:rise .45s backwards}
+  #insights .card:nth-child(3n+2){animation-delay:.07s}#insights .card:nth-child(3n){animation-delay:.14s}
+  .lane{transition:top .4s}.lane i{transition:width .4s linear}
+  .shown{animation:rise .6s backwards}
+  .shown path.ln{stroke-dasharray:1;animation:draw 1.6s ease-out}
+  .shown .bars path{transform-box:fill-box;transform-origin:left;animation:grow .8s ease-out}
+  .shown .bars path.neg{transform-origin:right}
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes drift{to{translate:-60px 0}}
+@keyframes fall{from{translate:0 0;opacity:1}to{translate:-8px 80px;opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+@keyframes draw{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
+@keyframes grow{from{transform:scaleX(0)}}
 </style>
 </head>
 <body>
@@ -43,6 +87,8 @@ th:first-child,td:first-child{text-align:left}
   <div class="top"><div class="brand">Tanya Data</div><nav class="tabs" aria-label="Sections"><a href="index.html">Find data</a><a href="insight.html" aria-current="page">Macro insight</a></nav></div>
   <h1>Malaysia Macro Insight</h1>
   <div class="mut small" id="meta"></div>
+
+  <section class="sky" id="sky" aria-label="Economy weather"></section>
 
   <div class="grid" id="tiles" style="margin-top:16px"></div>
 
@@ -71,6 +117,13 @@ th:first-child,td:first-child{text-align:left}
   <div class="mut small" style="margin:-6px 0 8px">Only measures with a common definition. DOSM's leading index is not compared: other countries build theirs differently.</div>
   <div class="bar" id="metric"></div>
   <div class="card"><h3 id="peer-h"></h3><div id="peers"></div><div class="mut small" id="peer-note"></div></div>
+
+  <h2>Inflation race</h2>
+  <div class="card">
+    <div class="bar"><button id="race-play">▶ Play</button><input type="range" id="race-range" aria-label="Month"><span id="race-month"></span></div>
+    <div class="race" id="race"></div>
+    <div class="mut small">Consumer prices, y/y %, BIS. * no figure for that month, last one carried forward.</div>
+  </div>
 
   <h2>Sources</h2>
   <div class="card small" id="sources"></div>
@@ -131,7 +184,7 @@ function drawTrend(){
   // end labels, pushed apart so they never collide
   const ends=SERIES.map(([k,,c])=>({c,v:S[last(ms)][k],y:y(S[last(ms)][k])})).sort((a,b)=>a.y-b.y);
   ends.forEach((e,i)=>{if(i&&e.y-ends[i-1].y<13)e.y=ends[i-1].y+13});
-  SERIES.forEach(([k,,c])=>g+=`<path fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" d="M${ms.map((m,i)=>x(i)+','+y(S[m][k])).join('L')}"/>`);
+  SERIES.forEach(([k,,c])=>g+=`<path class="ln" pathLength="1" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" d="M${ms.map((m,i)=>x(i)+','+y(S[m][k])).join('L')}"/>`);
   ends.forEach(e=>g+=`<circle cx="${W-R+7}" cy="${e.y}" r="3" fill="${e.c}"/><text class="v" x="${W-R+13}" y="${e.y+4}">${e.v.toFixed(0)}</text>`);
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Leading, coincident and lagging indices over time">${g}<line class="cross" y1="${T}" y2="${H-B}" stroke="var(--mut)" visibility="hidden"/></svg><div class="tip"></div>`;
   const svg=el.querySelector('svg'),tip=el.querySelector('.tip'),cross=el.querySelector('.cross');
@@ -156,9 +209,9 @@ function bars(el,rows,fmt){
   const lo=Math.min(0,...rows.map(r=>r.v)),hi=Math.max(0,...rows.map(r=>r.v));
   const x=v=>lw+(lo<0?pad:8)+(v-lo)/((hi-lo)||1)*(W-lw-(lo<0?pad:8)-pad);
   const chars=stack?99:Math.floor(lw/6);
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img">${rows.map((r,i)=>{
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" class="bars" role="img">${rows.map((r,i)=>{
     const a=x(0),b=x(r.v),top=i*rh+(stack?19:7),h=16,w=Math.abs(b-a),rad=Math.min(4,w),dir=r.v<0?-1:1;
-    const bar=w<.5?'':`<path fill="${r.c}" d="M${a},${top}H${b-dir*rad}q${dir*rad},0 ${dir*rad},${rad}v${h-2*rad}q0,${rad} ${-dir*rad},${rad}H${a}Z"/>`;
+    const bar=w<.5?'':`<path class="${r.v<0?'neg':''}" fill="${r.c}" d="M${a},${top}H${b-dir*rad}q${dir*rad},0 ${dir*rad},${rad}v${h-2*rad}q0,${rad} ${-dir*rad},${rad}H${a}Z"/>`;
     const name=r.n.length>chars?r.n.slice(0,chars-1)+'…':r.n;
     return `<g><title>${esc(r.n)}: ${fmt(r.v)}</title><rect x="0" y="${i*rh}" width="${W}" height="${rh}" fill="transparent"/><text x="${stack?0:lw}" y="${stack?top-5:top+12}" text-anchor="${stack?'start':'end'}">${esc(name)}</text>${bar}<text class="v" x="${b+dir*5}" y="${top+12}" text-anchor="${dir<0?'end':'start'}">${fmt(r.v)}</text></g>`}).join('')}
     ${rows.map((r,i)=>`<line x1="${x(0)}" x2="${x(0)}" y1="${i*rh+(stack?17:0)}" y2="${(i+1)*rh-(stack?3:0)}" stroke="var(--mut)"/>`).join('')}</svg>`;
@@ -215,6 +268,79 @@ $('#sources').innerHTML=`<ul style="margin:0;padding-left:18px">
 let t;const redraw=()=>{drawTrend();drawContrib();drawPeers()};
 addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(redraw,150)});
 redraw();
+</script>
+<script>
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---- economy weather: six yes/no checks, all shown to the reader
+(()=>{
+  const prev=S[months.at(-2)], u=D.dosm.unemployment, [um,uv]=last(u);
+  const ago=Object.fromEntries(u)[(+um.slice(0,4)-1)+um.slice(4)];
+  const rows=M.contrib.leading.rows, up=rows.filter(r=>r.values[2]>0).length, down=rows.filter(r=>r.values[2]<0).length;
+  const checks=[
+    ['Leading index up on the year',cur.leading_yoy>0],
+    ['Current activity up on the year',cur.coincident_yoy>0],
+    ['Current activity up on the month',cur.coincident>prev.coincident],
+    ['Smoothed outlook at or above trend',M.smoothed>=100],
+    ['Unemployment not higher than a year ago',uv<=ago],
+    ['More leading components rose than fell',up>down]];
+  const n=checks.filter(c=>c[1]).length;
+  const [kind,title]=n>=5?['sun',n===6?'Clear skies over the economy':'Mostly sunny, with one cloud']:n>=3?['partly','Partly cloudy']:['rain','Rain: take an umbrella'];
+  const art=kind==='rain'
+    ?'<div class="cloud" style="right:40px;top:40px"></div><div class="cloud c2"></div>'+[0,1,2,3,4,5].map(i=>`<div class="drop" style="right:${40+i*16}px;animation-delay:${i*.15}s"></div>`).join('')
+    :'<div class="sun"></div>'+(n<6?'<div class="cloud"></div>':'')+(kind==='partly'?'<div class="cloud c2"></div>':'');
+  $('#sky').className='sky '+(kind==='sun'?'':kind);
+  $('#sky').innerHTML=art+`<h2>${title}</h2><p>${n} of 6 checks pass, ${ml(M.month)}. This page's own rule of thumb, not a DOSM forecast.</p><div class="sig">${checks.map(([t,ok])=>`<span>${ok?'✅':'❌'} ${t}</span>`).join('')}</div>`;
+})();
+
+// ---- tiles: sparkline of the last 36 readings, numbers count up
+(()=>{
+  const sets=SERIES.map(([k])=>months.map(m=>S[m][k])).concat(['cpi','unemployment','ipi'].map(k=>D.dosm[k].map(p=>p[1])));
+  [...$('#tiles').children].forEach((card,i)=>{
+    const v=sets[i].slice(-36),lo=Math.min(...v),hi=Math.max(...v);
+    const pts=v.map((y,j)=>`${j/(v.length-1)*96+2},${30-(y-lo)/((hi-lo)||1)*26}`);
+    const [x,y]=pts.at(-1).split(',');
+    card.insertAdjacentHTML('beforeend',`<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="var(--s1)" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M${x},${y}h0" stroke="var(--s1)" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="small mut">last 36 months</div>`);
+    if(calm)return;
+    const big=card.querySelector('.big'),text=big.textContent,end=parseFloat(text),suffix=text.replace(/^-?[\d.]+/,''),t0=performance.now();
+    const step=t=>{const k=Math.max(0,Math.min(1,(t-t0)/900));big.textContent=k<1?(end*(1-(1-k)**3)).toFixed(1)+suffix:text;if(k<1)requestAnimationFrame(step)};
+    requestAnimationFrame(step);
+    setTimeout(()=>big.textContent=text,1200); // background tabs pause frames; the real figure must still show
+  });
+})();
+
+// ---- charts animate the first time they scroll into view (content is never hidden beforehand)
+if(!calm&&'IntersectionObserver' in window){
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;
+    e.target.classList.add('shown');io.unobserve(e.target);
+    setTimeout(()=>e.target.classList.remove('shown'),2000)}),{threshold:.15});
+  ['#trend','#c-leading','#c-coincident','#c-lagging','#peers'].forEach(id=>io.observe($(id).closest('.card')));
+}
+
+// ---- inflation race
+(()=>{
+  const keys=Object.keys(P.cpi), maps=Object.fromEntries(keys.map(k=>[k,Object.fromEntries(P.cpi[k])]));
+  const all=[...new Set(keys.flatMap(k=>P.cpi[k].map(p=>p[0])))].sort();
+  const max=Math.max(...keys.flatMap(k=>P.cpi[k].map(p=>Math.abs(p[1]))));
+  const box=$('#race'),slider=$('#race-range'),btn=$('#race-play');
+  box.style.height=keys.length*30+'px';
+  const lanes=Object.fromEntries(keys.map(k=>{const d=document.createElement('div');d.className='lane'+(k==='MY'?' me':'');
+    d.innerHTML=`<b>${esc(P.names[k])}</b><span><i></i></span><em></em>`;box.appendChild(d);return[k,d]}));
+  function show(i){
+    const m=all[i];
+    const rows=keys.map(k=>{let j=i;while(j>0&&maps[k][all[j]]===undefined)j--;return{k,v:maps[k][all[j]]??0,old:j!==i}}).sort((a,b)=>b.v-a.v);
+    rows.forEach((r,n)=>{const d=lanes[r.k];d.style.top=n*30+'px';d.classList.toggle('neg',r.v<0);
+      d.querySelector('i').style.width=Math.abs(r.v)/max*100+'%';d.querySelector('em').textContent=r.v.toFixed(1)+(r.old?'*':'')});
+    $('#race-month').textContent=ml(m);slider.value=i;
+  }
+  let timer=null;
+  const stop=()=>{clearInterval(timer);timer=null;btn.textContent='▶ Play'};
+  btn.onclick=()=>{if(timer)return stop();
+    let i=+slider.value>=all.length-1?0:+slider.value;show(i);btn.textContent='❚❚ Pause';
+    timer=setInterval(()=>{show(++i);if(i>=all.length-1)stop()},450)};
+  slider.min=0;slider.max=all.length-1;slider.oninput=()=>{stop();show(+slider.value)};
+  show(all.length-1);
+})();
 </script>
 </body>
 </html>
