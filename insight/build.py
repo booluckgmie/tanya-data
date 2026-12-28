@@ -22,6 +22,7 @@ from markitdown import MarkItDown
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache" / "insight"
 DOSM_API = "https://api.data.gov.my/data-catalogue/?id={}&sort=date&limit=100000"
+DOSM_FILE = "https://storage.dosm.gov.my/dashboards/{}.parquet"
 MEI_PDF = "https://storage.dosm.gov.my/mei/mei_{}.pdf"
 TRADE_PDF = "https://storage.dosm.gov.my/trade/trade_{}_headline_en.pdf"
 BIS_ZIP = "https://data.bis.org/static/bulk/{}_csv_flat.zip"
@@ -69,6 +70,12 @@ def get(url, timeout=180):
 
 def dosm(dataset):
     return json.loads(get(DOSM_API.format(dataset)))
+
+
+def dosm_file(name):
+    """OpenDOSM dashboard file (parquet): the services and construction series are not in the open API."""
+    import pyarrow.parquet as pq  # imported here so the rest of the build still runs without it
+    return pq.read_table(io.BytesIO(get(DOSM_FILE.format(name)))).to_pylist()
 
 
 def month_label(ym):
@@ -233,16 +240,40 @@ def read_trade_release(ym, exports_bn):
 
 # ---------------------------------------------------------------- DOSM API
 
+# What each series measures. A price index, a volume (quantity) index and a value series answer different
+# questions, so the page labels the type and never ranks their levels against each other.
+# (id, sector, label, type, frequency, mode) - mode "growth": figure is year-on-year %, "rate": a level in %.
+INDICATORS = [
+    ("gdp", "Output", "Real GDP", "real", "Q", "growth"),
+    ("ipi", "Industry", "Industrial production (IPI)", "volume", "M", "growth"),
+    ("iowrt", "Trade", "Wholesale & retail trade", "volume", "M", "growth"),
+    ("services", "Services", "Services sector revenue", "value", "Q", "growth"),
+    ("construction", "Construction", "Construction work done", "value", "Q", "growth"),
+    ("cpi", "Prices", "Consumer prices (CPI)", "price", "M", "growth"),
+    ("ppi", "Prices", "Producer prices (PPI)", "price", "M", "growth"),
+    ("unemployment", "Labour", "Unemployment rate", "rate", "M", "rate"),
+]
+
 def read_dosm():
     cpi = [r for r in dosm("cpi_headline_inflation") if r["division"] == "overall"]
     lfs = dosm("lfs_month")
     ipi = [r for r in dosm("ipi") if r["series"] == "growth_yoy"]
     trade = {r["date"][:7]: r for r in dosm("trade_headline") if r["series"] == "abs"}
-    pts = lambda rows, field: sorted([r["date"][:7], r[field]] for r in rows if r.get(field) is not None)
+    pts = lambda rows, field: sorted([str(r["date"])[:7], round(r[field], 3)] for r in rows if r.get(field) is not None)
+    gdp = [r for r in dosm("gdp_qtr_real") if r["series"] == "growth_yoy"]
+    ppi = [r for r in dosm("ppi") if r["series"] == "growth_yoy"]
+    iowrt = [r for r in dosm("iowrt") if r["series"] == "growth_yoy"]
+    services = [r for r in dosm_file("services_timeseries") if r["sector"] == "overall" and r["chart_type"] == "growth_yoy"]
+    construction = [r for r in dosm_file("construction_timeseries") if r["chart_type"] == "growth_yoy"]
     return {
         "cpi": pts(cpi, "inflation_yoy"),
         "unemployment": pts(lfs, "u_rate"),
         "ipi": pts(ipi, "index"),
+        "gdp": pts(gdp, "value"),
+        "ppi": pts(ppi, "index"),
+        "iowrt": pts(iowrt, "volume"),
+        "services": pts(services, "revenue"),
+        "construction": pts(construction, "value"),
         "exports": [[m, round(r["exports"] / 1e9, 3)] for m, r in sorted(trade.items())],
         "imports": [[m, round(r["imports"] / 1e9, 3)] for m, r in sorted(trade.items())],
     }
@@ -361,19 +392,38 @@ def mei_insights(mei):
     return out
 
 
+def quarter_label(ym):
+    return f"Q{(int(ym[5:7]) - 1) // 3 + 1} {ym[:4]}"
+
+
+# key, topic, name in the title, is a rise good news (None = neutral), source note
+SERIES_CARDS = (
+    ("gdp", "Real GDP growth", "Real GDP growth", True, "DOSM open data"),
+    ("cpi", "Headline inflation", "Headline inflation", False, "DOSM open data"),
+    ("ppi", "Producer prices (PPI)", "Producer price inflation", None, "DOSM open data"),
+    ("unemployment", "Unemployment rate", "Unemployment rate", False, "DOSM open data"),
+    ("ipi", "Industrial production", "Industrial production growth", True, "DOSM open data"),
+    ("iowrt", "Wholesale & retail trade", "Wholesale and retail trade volume growth", True, "DOSM open data"),
+    ("services", "Services revenue", "Services revenue growth", True, "OpenDOSM services statistics"),
+    ("construction", "Construction work done", "Construction work done growth", True, "OpenDOSM construction statistics"),
+)
+
+
 def dosm_insights(d, trade_release):
     out = []
-    for key, name, up_is_good in (("cpi", "Headline inflation", False),
-                                  ("unemployment", "Unemployment rate", False),
-                                  ("ipi", "Industrial production growth", True)):
+    quarterly = {i[0] for i in INDICATORS if i[4] == "Q"}
+    for key, topic, name, up_is_good, source in SERIES_CARDS:
         (_, before), (m, now) = d[key][-2], d[key][-1]
+        label, word = (quarter_label, "quarter") if key in quarterly else (month_label, "month")
         diff = round(now - before, 2)
-        tone = "info" if diff == 0 else ("good" if (diff > 0) == up_is_good else "warn")
+        tone = "info" if diff == 0 or up_is_good is None else ("good" if (diff > 0) == up_is_good else "warn")
         verb = "unchanged at" if diff == 0 else ("up to" if diff > 0 else "down to")
         year_ago = dict(d[key]).get(prev_month(m, 12))
-        detail = f"Previous month {before:.1f}%"
+        detail = f"Previous {word} {before:.1f}%"
         detail += f", a year earlier {year_ago:.1f}%." if year_ago is not None else "."
-        out.append(card(name, f"{name} {verb} {now:.1f}%", detail, f"DOSM open data, {month_label(m)}", tone))
+        if key != "unemployment":
+            detail += " Year-on-year change."
+        out.append(card(topic, f"{name} {verb} {now:.1f}% in {label(m)}", detail, f"{source}, {label(m)}", tone))
 
     ex, im = dict(d["exports"]), dict(d["imports"])
     m = max(ex)
@@ -437,6 +487,7 @@ def main():
     data = {
         "built": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "mei": mei, "api_composite_latest": api_latest, "dosm": d, "peers": p,
+        "indicators": [dict(zip(("id", "sector", "label", "type", "freq", "mode"), i)) for i in INDICATORS],
         "insights": mei_insights(mei) + dosm_insights(d, trade_release) + peer_insights(p),
     }
     (ROOT / "dist").mkdir(exist_ok=True)

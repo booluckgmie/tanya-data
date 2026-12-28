@@ -37,6 +37,16 @@ table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:ta
 th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right}
 th:first-child,td:first-child{text-align:left}
 
+/* ---- indicator tiles and types */
+select{background:var(--surface);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit;max-width:100%}
+.hl .big{font-size:36px}
+.ty{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:1px 7px;border-radius:999px;border:1px solid currentColor;vertical-align:1px;cursor:help;white-space:nowrap}
+.ty-price{color:#c4561a}.ty-volume{color:var(--s1)}.ty-value{color:#0f8f73}.ty-real{color:#7a52c7}.ty-rate{color:var(--mut)}.ty-composite{color:var(--mut)}
+@media (prefers-color-scheme:dark){.ty-price{color:#f0894f}.ty-value{color:#3fcfa9}.ty-real{color:#a98af0}}
+.sectors{display:grid;gap:4px 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.stack{display:grid;gap:12px}
+.sechead{margin:14px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+#insight-box ul{margin:6px 0 0;padding-left:18px}
+#insight-box details p{margin:8px 0}
 /* ---- weather */
 .sky{position:relative;overflow:hidden;border-radius:16px;padding:22px;margin-top:16px;color:#0d2230;min-height:190px;background:linear-gradient(160deg,#8fd0ff,#e8f6ff)}
 .sky.partly{background:linear-gradient(160deg,#a9c3d9,#eef2f5)}.sky.rain{background:linear-gradient(160deg,#9aacc0,#d5dbe2)}
@@ -90,11 +100,21 @@ th:first-child,td:first-child{text-align:left}
 
   <section class="sky" id="sky" aria-label="Economy weather"></section>
 
-  <div class="grid" id="tiles" style="margin-top:16px"></div>
+  <h2>Headline indicators</h2>
+  <div class="grid hl" id="headline"></div>
+  <div class="mut small" style="margin-top:8px">Output, prices and jobs: the three figures most people mean by "the economy".</div>
+
+  <h2>By sector</h2>
+  <div class="mut small" style="margin:-6px 0 4px">The labels matter. A <b>price index</b> tracks how fast prices change, a <b>volume index</b> tracks the quantity made or sold, and a <b>value</b> series is ringgit at the prices of the day, so inflation is inside it. Read each one's direction, do not compare their levels.</div>
+  <div class="sectors" id="sectors"></div>
+
+  <h2>Business-cycle indices</h2>
+  <div class="grid" id="tiles"></div>
 
   <h2>What the numbers say</h2>
-  <div class="bar" id="topics"></div>
-  <div class="grid" id="insights" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))"></div>
+  <label class="small mut" for="topic" style="display:block;margin-bottom:6px">Choose an indicator</label>
+  <select id="topic" aria-controls="insight-box"></select>
+  <div class="card" id="insight-box" style="margin-top:10px" hidden aria-live="polite"></div>
 
   <h2>Composite indices (2015 = 100)</h2>
   <div class="card">
@@ -115,15 +135,15 @@ th:first-child,td:first-child{text-align:left}
 
   <h2>Against other countries</h2>
   <div class="mut small" style="margin:-6px 0 8px">Only measures with a common definition. DOSM's leading index is not compared: other countries build theirs differently.</div>
-  <div class="bar" id="metric"></div>
-  <div class="card"><h3 id="peer-h"></h3><div id="peers"></div><div class="mut small" id="peer-note"></div></div>
-
-  <h2>Inflation race</h2>
-  <div class="card">
-    <div class="bar"><button id="race-play">▶ Play</button><input type="range" id="race-range" aria-label="Month"><span id="race-month"></span></div>
+  <label class="small mut" for="metric" style="display:block;margin-bottom:6px">Choose an indicator</label>
+  <select id="metric"></select>
+  <div class="card" style="margin-top:10px">
+    <h3 id="peer-h"></h3>
+    <div class="bar"><button id="race-play">▶ Play</button><input type="range" id="race-range" aria-label="Period"><span id="race-month"></span></div>
     <div class="race" id="race"></div>
-    <div class="mut small">Consumer prices, y/y %, BIS. * no figure for that month, last one carried forward.</div>
+    <div class="mut small" id="peer-note"></div>
   </div>
+
 
   <h2>Sources</h2>
   <div class="card small" id="sources"></div>
@@ -151,21 +171,42 @@ $('#meta').innerHTML=`Unofficial. Built ${esc(D.built)} from DOSM, BIS and World
 
 // ---- tiles
 const last=a=>a[a.length-1];
-const tile=(label,value,sub,when)=>`<div class="card"><div class="mut">${label}</div><div class="big">${value}</div><div class="small">${sub}</div><div class="small mut">${when}</div></div>`;
 const cur=S[M.month];
-const dtile=(label,key)=>{const[m,v]=last(D.dosm[key]),p=D.dosm[key].at(-2)[1];
-  return tile(label,v.toFixed(1)+'%',`${sign(v-p)} pts on previous month`,ml(m))};
-$('#tiles').innerHTML=SERIES.map(([k,l])=>tile(l+' index',cur[k].toFixed(1),`${sign(cur[k+'_yoy'])}% year on year`,ml(M.month))).join('')
-  +dtile('Headline inflation','cpi')+dtile('Unemployment rate','unemployment')+dtile('Industrial production, y/y','ipi');
-
-// ---- insights
-const TONE={good:'▲ positive',warn:'● watch',bad:'▼ negative',info:'● note'};
-const topics=['All',...new Set(D.insights.map(i=>i.topic))];
-function drawInsights(t){
-  $('#insights').innerHTML=D.insights.filter(i=>t==='All'||i.topic===t).map(i=>
-    `<div class="card"><div class="tone ${i.tone}">${TONE[i.tone]} · ${esc(i.topic)}</div><h3 style="margin-top:4px">${esc(i.title)}</h3><div>${esc(i.detail)}</div><div class="small mut" style="margin-top:6px">${esc(i.source)}</div></div>`).join('');
+const QL=m=>'Q'+Math.ceil(+m.slice(5,7)/3)+' '+m.slice(0,4);
+const IND=D.indicators, byId=Object.fromEntries(IND.map(i=>[i.id,i]));
+const plab=(ind,m)=>ind.freq==='Q'?QL(m):ml(m), pword=ind=>ind.freq==='Q'?'quarter':'month';
+const TYPE={price:['Price index','Tracks how fast prices change. A higher figure means dearer goods, not more output.'],
+ volume:['Volume index','Tracks the quantity produced or sold, with price changes removed.'],
+ value:['Value, current RM','Ringgit at the prices of the day, so inflation is inside the figure.'],
+ real:['Real value','Output at constant prices, so inflation is removed.'],
+ rate:['Rate','A share of the labour force, not an index.'],
+ composite:['Composite index','DOSM index built from several series, 2015 = 100.']};
+const tile=c=>`<div class="card" data-spark="${esc(JSON.stringify(c.series))}" data-note="${esc(c.note)}"><div class="mut">${c.label}${c.type?` <span class="ty ty-${c.type}" title="${esc(TYPE[c.type][1])}">${TYPE[c.type][0]}</span>`:''}</div><div class="big">${c.value}</div><div class="small">${c.sub}</div><div class="small mut">${c.when}</div></div>`;
+function indTile(ind){
+  const s=D.dosm[ind.id],[m,v]=last(s),p=s.at(-2)[1],n=ind.freq==='Q'?8:36;
+  return {label:esc(ind.label),type:ind.type,value:v.toFixed(1)+'%',
+    sub:ind.mode==='rate'?`${sign(v-p)} pts on previous ${pword(ind)}`:`year on year (previous ${pword(ind)}: ${p.toFixed(1)}%)`,
+    when:plab(ind,m),series:s.slice(-n).map(x=>x[1]),note:'last '+(ind.freq==='Q'?'8 quarters':'36 months')};
 }
-seg($('#topics'),topics.map(t=>[t,t]),'All',drawInsights);drawInsights('All');
+$('#headline').innerHTML=['gdp','cpi','unemployment'].map(id=>tile(indTile(byId[id]))).join('');
+const sectorInds=IND.filter(i=>!['gdp','unemployment'].includes(i.id)); // those two are the headline tiles above
+const sectors=[...new Set(sectorInds.map(i=>i.sector))];
+$('#sectors').innerHTML=sectors.map(sec=>`<div><h3 class="sechead">${esc(sec)}</h3><div class="stack">${sectorInds.filter(i=>i.sector===sec).map(i=>tile(indTile(i))).join('')}</div></div>`).join('');
+$('#tiles').innerHTML=SERIES.map(([k,l])=>tile({label:l+' index',type:'composite',value:cur[k].toFixed(1),sub:`${sign(cur[k+'_yoy'])}% year on year`,when:ml(M.month),series:months.slice(-36).map(m=>S[m][k]),note:'last 36 months'})).join('');
+
+// ---- insights: pick an indicator, read one short box
+const TONE={good:'▲ positive',warn:'● watch',bad:'▼ negative',info:'● note'};
+const topics=[...new Set(D.insights.map(i=>i.topic))];
+$('#topic').innerHTML='<option value="">Choose an indicator…</option>'+topics.map(t=>`<option>${esc(t)}</option>`).join('');
+$('#topic').onchange=e=>{
+  const t=e.target.value,box=$('#insight-box');
+  if(!t){box.hidden=true;return}
+  const cs=D.insights.filter(i=>i.topic===t),[a,...rest]=cs;
+  box.hidden=false;
+  box.innerHTML=`<div class="tone ${a.tone}">${TONE[a.tone]} · ${esc(t)}</div><h3 style="margin-top:4px">${esc(a.title)}</h3>`
+    +(rest.length?`<ul>${rest.map(c=>`<li>${esc(c.title)}</li>`).join('')}</ul>`:'')
+    +`<details><summary>Detail and source</summary>${cs.map(c=>`<p><b>${esc(c.title)}</b><br>${esc(c.detail)}<br><span class="small mut">${esc(c.source)}</span></p>`).join('')}</details>`;
+};
 
 // ---- trend
 let range='10';
@@ -227,45 +268,60 @@ function drawContrib(){
 }
 seg($('#cmonth'),M.months3.map((m,i)=>[String(i),ml(m)]),'2',k=>{ci=+k;drawContrib()});
 
-// ---- peers
+// ---- peers: one animated ranking, the indicator chosen from a list
 const P=D.peers;
 const METRICS={
-  cpi:{label:'Inflation',title:'Consumer price inflation, y/y %',monthly:true,src:'BIS'},
-  policy_rate:{label:'Policy rate',title:'Central bank policy rate, %',monthly:true,src:'BIS'},
-  gdp:{label:'GDP growth',title:'Real GDP growth, annual %',src:'World Bank'},
-  unemployment:{label:'Unemployment',title:'Unemployment rate, % (ILO modelled estimate)',src:'World Bank'},
+  cpi:{label:'Inflation (consumer prices)',title:'Consumer price inflation, y/y %',monthly:true,src:'BIS',dec:1},
+  policy_rate:{label:'Policy rate',title:'Central bank policy rate, %',monthly:true,src:'BIS',dec:2},
+  gdp:{label:'GDP growth (annual)',title:'Real GDP growth, annual %',src:'World Bank',dec:1},
+  unemployment:{label:'Unemployment rate (annual)',title:'Unemployment rate, % (ILO modelled estimate)',src:'World Bank',dec:1},
 };
-let metric='cpi';
-function drawPeers(){
-  const cfg=METRICS[metric],data=P[metric];
-  const rows=[],missing=[];let when;
-  if(cfg.monthly){
-    for(const k in P.names){const s=data[k];
-      if(!s){missing.push(P.names[k]);continue}
-      const[m,v]=last(s);rows.push({k,v,n:`${P.names[k]} (${ml(m)})`})}
-    when='Latest month each country has published.';
-  }else{
-    const year=Object.keys(data.MY).sort().pop();
-    for(const k in P.names){const v=data[k]?.[year];
-      if(v===undefined){missing.push(P.names[k]);continue}
-      rows.push({k,v,n:P.names[k]})}
-    when='Year '+year+'.';
-  }
-  rows.sort((a,b)=>b.v-a.v);rows.forEach(r=>r.c=r.k==='MY'?'var(--s1)':'var(--ctx)');
-  $('#peer-h').textContent=cfg.title;
-  bars($('#peers'),rows,v=>v.toFixed(metric==='policy_rate'?2:1));
-  $('#peer-note').textContent=`Source: ${cfg.src}. ${when}${missing.length?' No data: '+missing.join(', ')+'.':''}`;
+let metric='cpi',timer=null,RACE=null;
+const rbox=$('#race'),rslider=$('#race-range'),rbtn=$('#race-play');
+const stopRace=()=>{clearInterval(timer);timer=null;rbtn.textContent='▶ Play'};
+function showRace(i){
+  const {cfg,keys,maps,all,max,lanes}=RACE,m=all[i];
+  const rows=keys.map(k=>{let j=i;while(j>0&&maps[k][all[j]]===undefined)j--;return{k,v:maps[k][all[j]]??0,old:maps[k][all[j]]===undefined||j!==i}}).sort((a,b)=>b.v-a.v);
+  rows.forEach((r,n)=>{const d=lanes[r.k];d.style.top=n*30+'px';d.classList.toggle('neg',r.v<0);
+    d.querySelector('i').style.width=Math.abs(r.v)/max*100+'%';d.querySelector('em').textContent=r.v.toFixed(cfg.dec)+(r.old?'*':'')});
+  $('#race-month').textContent=cfg.monthly?ml(m):m;rslider.value=i;
 }
-seg($('#metric'),Object.entries(METRICS).map(([k,v])=>[k,v.label]),metric,k=>{metric=k;drawPeers()});
+function buildRace(){
+  stopRace();
+  const cfg=METRICS[metric],keys=[],missing=[],maps={};
+  for(const k in P.names){
+    const v=P[metric][k],s=v&&(cfg.monthly?v:Object.entries(v));
+    if(!s||!s.length){missing.push(P.names[k]);continue}
+    keys.push(k);maps[k]=Object.fromEntries(s);
+  }
+  const all=[...new Set(keys.flatMap(k=>Object.keys(maps[k])))].sort();
+  const max=Math.max(...keys.flatMap(k=>Object.values(maps[k]).map(Math.abs)),.0001);
+  rbox.innerHTML='';rbox.style.height=keys.length*30+'px';
+  const lanes=Object.fromEntries(keys.map(k=>{const d=document.createElement('div');d.className='lane'+(k==='MY'?' me':'');
+    d.innerHTML=`<b>${esc(P.names[k])}</b><span><i></i></span><em></em>`;rbox.appendChild(d);return[k,d]}));
+  RACE={cfg,keys,maps,all,max,lanes};
+  rslider.min=0;rslider.max=all.length-1;
+  $('#peer-h').textContent=cfg.title;
+  $('#peer-note').textContent=`Source: ${cfg.src}. * no figure for that ${cfg.monthly?'month':'year'}, last one carried forward.`+(missing.length?' No data: '+missing.join(', ')+'.':'');
+  showRace(all.length-1);
+}
+rbtn.onclick=()=>{if(timer)return stopRace();
+  let i=+rslider.value>=RACE.all.length-1?0:+rslider.value;showRace(i);rbtn.textContent='❚❚ Pause';
+  timer=setInterval(()=>{showRace(++i);if(i>=RACE.all.length-1)stopRace()},450)};
+rslider.oninput=()=>{stopRace();showRace(+rslider.value)};
+$('#metric').innerHTML=Object.entries(METRICS).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join('');
+$('#metric').onchange=e=>{metric=e.target.value;buildRace()};
+buildRace();
+
 
 $('#sources').innerHTML=`<ul style="margin:0;padding-left:18px">
 <li>Composite indices and contributions: <a href="${esc(M.url)}">DOSM Malaysian Economic Indicators, ${ml(M.month)}</a> (PDF, Tables 1 to 4). DOSM's open data API stops at ${ml(D.api_composite_latest)} for these indices, so the report is used.</li>
-<li>Inflation, unemployment, industrial production, trade: <a href="https://data.gov.my/data-catalogue">data.gov.my API</a>.</li>
+<li>GDP, consumer and producer prices, unemployment, industrial production, wholesale &amp; retail trade, external trade: <a href="https://data.gov.my/data-catalogue">data.gov.my API</a>. Services revenue and construction work done: the files behind OpenDOSM's <a href="https://open.dosm.gov.my/dashboard/services-statistics">services</a> and <a href="https://open.dosm.gov.my/dashboard/construction-statistics">construction</a> dashboards.</li>
 <li>Country inflation and policy rates: <a href="https://data.bis.org/bulkdownload">BIS bulk downloads</a>.</li>
 <li>Country GDP and unemployment: <a href="https://data.worldbank.org">World Bank</a>.</li>
 <li>Insight text is generated by fixed rules in insight/build.py, not written by a person. Check the source before quoting.</li></ul>`;
 
-let t;const redraw=()=>{drawTrend();drawContrib();drawPeers()};
+let t;const redraw=()=>{drawTrend();drawContrib()};
 addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(redraw,150)});
 redraw();
 </script>
@@ -293,14 +349,13 @@ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#sky').innerHTML=art+`<h2>${title}</h2><p>${n} of 6 checks pass, ${ml(M.month)}. This page's own rule of thumb, not a DOSM forecast.</p><div class="sig">${checks.map(([t,ok])=>`<span>${ok?'✅':'❌'} ${t}</span>`).join('')}</div>`;
 })();
 
-// ---- tiles: sparkline of the last 36 readings, numbers count up
+// ---- tiles: sparkline of the recent readings, numbers count up
 (()=>{
-  const sets=SERIES.map(([k])=>months.map(m=>S[m][k])).concat(['cpi','unemployment','ipi'].map(k=>D.dosm[k].map(p=>p[1])));
-  [...$('#tiles').children].forEach((card,i)=>{
-    const v=sets[i].slice(-36),lo=Math.min(...v),hi=Math.max(...v);
-    const pts=v.map((y,j)=>`${j/(v.length-1)*96+2},${30-(y-lo)/((hi-lo)||1)*26}`);
+  document.querySelectorAll('[data-spark]').forEach(card=>{
+    const v=JSON.parse(card.dataset.spark),lo=Math.min(...v),hi=Math.max(...v);
+    const pts=v.map((y,j)=>`${j/((v.length-1)||1)*96+2},${30-(y-lo)/((hi-lo)||1)*26}`);
     const [x,y]=pts.at(-1).split(',');
-    card.insertAdjacentHTML('beforeend',`<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="var(--s1)" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M${x},${y}h0" stroke="var(--s1)" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="small mut">last 36 months</div>`);
+    card.insertAdjacentHTML('beforeend',`<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="var(--s1)" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M${x},${y}h0" stroke="var(--s1)" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="small mut">${esc(card.dataset.note)}</div>`);
     if(calm)return;
     const big=card.querySelector('.big'),text=big.textContent,end=parseFloat(text),suffix=text.replace(/^-?[\d.]+/,''),t0=performance.now();
     const step=t=>{const k=Math.max(0,Math.min(1,(t-t0)/900));big.textContent=k<1?(end*(1-(1-k)**3)).toFixed(1)+suffix:text;if(k<1)requestAnimationFrame(step)};
@@ -314,33 +369,8 @@ if(!calm&&'IntersectionObserver' in window){
   const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;
     e.target.classList.add('shown');io.unobserve(e.target);
     setTimeout(()=>e.target.classList.remove('shown'),2000)}),{threshold:.15});
-  ['#trend','#c-leading','#c-coincident','#c-lagging','#peers'].forEach(id=>io.observe($(id).closest('.card')));
+  ['#trend','#c-leading','#c-coincident','#c-lagging','#race'].forEach(id=>io.observe($(id).closest('.card')));
 }
-
-// ---- inflation race
-(()=>{
-  const keys=Object.keys(P.cpi), maps=Object.fromEntries(keys.map(k=>[k,Object.fromEntries(P.cpi[k])]));
-  const all=[...new Set(keys.flatMap(k=>P.cpi[k].map(p=>p[0])))].sort();
-  const max=Math.max(...keys.flatMap(k=>P.cpi[k].map(p=>Math.abs(p[1]))));
-  const box=$('#race'),slider=$('#race-range'),btn=$('#race-play');
-  box.style.height=keys.length*30+'px';
-  const lanes=Object.fromEntries(keys.map(k=>{const d=document.createElement('div');d.className='lane'+(k==='MY'?' me':'');
-    d.innerHTML=`<b>${esc(P.names[k])}</b><span><i></i></span><em></em>`;box.appendChild(d);return[k,d]}));
-  function show(i){
-    const m=all[i];
-    const rows=keys.map(k=>{let j=i;while(j>0&&maps[k][all[j]]===undefined)j--;return{k,v:maps[k][all[j]]??0,old:j!==i}}).sort((a,b)=>b.v-a.v);
-    rows.forEach((r,n)=>{const d=lanes[r.k];d.style.top=n*30+'px';d.classList.toggle('neg',r.v<0);
-      d.querySelector('i').style.width=Math.abs(r.v)/max*100+'%';d.querySelector('em').textContent=r.v.toFixed(1)+(r.old?'*':'')});
-    $('#race-month').textContent=ml(m);slider.value=i;
-  }
-  let timer=null;
-  const stop=()=>{clearInterval(timer);timer=null;btn.textContent='▶ Play'};
-  btn.onclick=()=>{if(timer)return stop();
-    let i=+slider.value>=all.length-1?0:+slider.value;show(i);btn.textContent='❚❚ Pause';
-    timer=setInterval(()=>{show(++i);if(i>=all.length-1)stop()},450)};
-  slider.min=0;slider.max=all.length-1;slider.oninput=()=>{stop();show(+slider.value)};
-  show(all.length-1);
-})();
 </script>
 </body>
 </html>

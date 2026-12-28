@@ -29,6 +29,8 @@ pip install -r insight/requirements.txt
 python3 insight/build.py            # writes dist/insight.html and dist/insight-data.js
 ```
 
+The page leads with GDP, inflation and unemployment, then groups the other series by sector (industry, trade, services, construction, prices). Each carries a type label, because they are not the same kind of number: a price index (CPI, PPI) tracks price changes, a volume index (IPI, wholesale and retail trade) tracks quantity, and a value series (services revenue, construction work done) is ringgit at current prices. DOSM's Index of Services is not in its open data, so services show revenue growth from OpenDOSM's services statistics file instead. Services and construction are read from OpenDOSM's dashboard parquet files, which is why `pyarrow` is in `insight/requirements.txt`. "What the numbers say" and "Against other countries" each take an indicator from a drop-down.
+
 `.github/workflows/refresh-insight.yml` runs it daily and commits `dist/` only when a figure changed; it can also be started by hand from the Actions tab. Edit the page in `app/insight.html`. Insight cards come from fixed rules in `insight/build.py`.
 
 ## What is indexed

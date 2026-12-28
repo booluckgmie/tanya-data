@@ -232,6 +232,7 @@ const GLOSSARY = [
  G('public transport',['train','keretapi','lrt','mrt','ktm','bus','bas','public transport','pengangkutan awam','commute','commuters','penumpang','ridership','passengers','komuter'],'ridership public transport'),
  G('vehicles',['car','cars','kereta','motorcycle','motosikal','vehicle','vehicles','kenderaan','ev','electric vehicle','kenderaan elektrik'],'vehicle registration car motorcycle'),
  G('crime',['crime','jenayah','rompakan','robbery','theft','curi','murder','bunuh'],'crime'),
+ G('safety and security',['safety','safe','keselamatan','selamat','keselamatan awam','public safety','public security','national security','keselamatan negara','law and order','undang-undang dan ketenteraman','keamanan','aman','peace','damai','keamanan negara','harmony','keharmonian','war','perang','conflict','konflik','polis','police','danger','bahaya'],'crime accident police',true,null,'There is no official safety or peace score. Reported crime counts by district are the closest official measure, and they show what was reported to the police, not how safe people feel. Peace and conflict indicators are not published by Malaysian agencies.'),
  G('drugs',['drug','drugs','dadah','penagih','addict','addicts','narcotics'],'drug addicts arrests'),
  G('schools',['school','schools','sekolah','students','student','pelajar','murid','education','pendidikan'],'school education enrolment'),
  G('teachers',['teacher','teachers','guru'],'teachers schools'),
@@ -342,11 +343,39 @@ function parseQuery(q){
   return c;
 }
 
+/* Nearby words: when a word is not in the catalogue, look for a close spelling or a close glossary term. */
+function editWithin(a,b,k){
+  if (Math.abs(a.length-b.length)>k) return false;
+  let prev=Array.from({length:b.length+1},(_,j)=>j);
+  for (let i=1;i<=a.length;i++){ const cur=[i]; let lo=i;
+    for (let j=1;j<=b.length;j++){ const v=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)); cur.push(v); if(v<lo)lo=v; }
+    if (lo>k) return false; prev=cur; }
+  return prev[b.length]<=k;
+}
+let TRIGGERS=null;
+function nearby(idx,t){
+  if (t.length<5) return {};
+  const k = t.length>=9?2:1;
+  if (!TRIGGERS){ TRIGGERS=[]; GLOSSARY.forEach(e=>e.triggers.forEach(x=>{ if(!x.includes(' ')) TRIGGERS.push([x,e]); })); }
+  for (const [x,e] of TRIGGERS) if (editWithin(t,x,k)) return {entry:e,trigger:x};
+  const words=[]; for (const w in idx.df) if (!STOP.has(w) && w.length>=4 && (editWithin(t,w,k) || (t.length>=6 && w.length>=6 && t.slice(0,5)===w.slice(0,5)))) words.push(w);
+  words.sort((a,b)=>idx.df[b]-idx.df[a]);
+  return {words:words.slice(0,4)};
+}
 function search(idx, q, opts){
   const pq = parseQuery(q);
   if (opts && opts.ignore) opts.ignore.forEach(k=>{ pq[k]=null; });
   const concepts = pq.concepts.map(x=>({...x, kind:'glossary'}));
-  for (const t of new Set(pq.leftover)) concepts.push({label:t, kind:'word', proxy:false, terms:{[t]:1}});
+  for (const t of new Set(pq.leftover)){
+    if (!idx.df[t]){
+      const nb = nearby(idx,t);
+      if (nb.entry){ const e=nb.entry, terms={}; for (const w of tokNoStop(nb.trigger)) terms[w]=1; for (const x of e.expand) terms[stem(x)]=Math.max(terms[stem(x)]||0,.7);
+        concepts.push({entry:e,label:e.label,kind:'glossary',proxy:!!e.proxy,gap:e.gap,note:e.note,terms,near:[t+' ≈ '+nb.trigger]}); continue; }
+      if (nb.words && nb.words.length){ const terms={}; nb.words.forEach(w=>terms[w]=.5);
+        concepts.push({label:t,kind:'word',proxy:false,terms,near:nb.words}); continue; }
+    }
+    concepts.push({label:t, kind:'word', proxy:false, terms:{[t]:1}});
+  }
   const qw = {}; concepts.forEach(c=>{ for (const t in c.terms) qw[t]=Math.max(qw[t]||0,c.terms[t]); });
   const metaOK = MATCH_META.test(q.toLowerCase());
   const scored = [];
@@ -391,13 +420,14 @@ function search(idx, q, opts){
   // answerability
   const rows = concepts.map(c=>{
     let best=0; const pool=top.slice(0,10);
-    pool.forEach(r=>{ for(const t in c.terms){ if(c.terms[t]>=1||c.kind==='glossary'){ best=Math.max(best,r.w[t]||0);} } });
+    pool.forEach(r=>{ for(const t in c.terms){ if(c.terms[t]>=1||c.kind==='glossary'||c.near){ best=Math.max(best,r.w[t]||0);} } });
     const known = Object.keys(c.terms).some(t=>idx.df[t]);
     let level = best>=3?'strong':best>=1?'partial':'none';
     if (!known) level='none';
     if (c.proxy && level==='strong') level='partial';
+    if (c.near && level==='strong') level='partial';
     if (c.gap) level='none';
-    return {label:c.label,level,proxy:c.proxy,gap:c.gap,note:c.note,kind:c.kind};
+    return {label:c.label,level,proxy:c.proxy,gap:c.gap,note:c.note,kind:c.kind,near:c.near};
   });
   const val = {strong:1,partial:.35,none:0};
   const dims=[];
@@ -459,6 +489,10 @@ const GOLDEN = [
 ["birth rate by state",['births_annual_state','fertility_state','births_annual_sex_ethnic_state']],
 ["monthly unemployment rate",['lfs_month','lfs_month_sa']],
 ["crime by district",['crime_district']],
+["keselamatan negeri",['crime_district','pub:crime']],
+["how safe is each state",['crime_district','pub:crime']],
+["keselamatn awam mengikut negeri",['crime_district','pub:crime']],
+["unemployement by state",['lfs_state_sex','lfs_qtr_state']],
 ["electricity usage",['electricity_consumption']],
 ["jerebu kualiti udara",['air_pollution']],
 ["EPF dividend history",['epf_dividend']],
@@ -592,7 +626,7 @@ function card(r, i, strongOnly){
 }
 function renderInterpretation(){
   const R=state.res, pq=R.pq; const chips=[];
-  R.concepts.forEach(c=>{ chips.push('<span class="chip lv-'+c.level+'"><i class="dot d-'+c.level+'" aria-hidden="true"></i>'+esc(c.label)+'<small>'+LV[c.level][1]+'</small></span>'); });
+  R.concepts.forEach(c=>{ chips.push('<span class="chip lv-'+c.level+'"><i class="dot d-'+c.level+'" aria-hidden="true"></i>'+esc(c.label)+(c.near?' <small class="near" title="No exact match, so similar wording was used">(similar: '+esc(c.near.join(', '))+')</small>':'')+'<small>'+LV[c.level][1]+'</small></span>'); });
   const con=(k,txt)=> txt? '<button class="chip con" data-ign="'+k+'" title="Click to ignore this filter">'+esc(txt)+' <span aria-hidden="true">×</span><span class="sr">remove</span></button>':'';
   chips.push(con('geo',pq.geo?GEO_LABEL[pq.geo]+' level':''));
   chips.push(con('freq',pq.freq?FREQ_LABEL[pq.freq]:''));
@@ -612,7 +646,7 @@ function renderAnswer(){
 function renderResults(){
   const R=state.res; const weak = R.answer<45;
   $('#count').textContent = R.results.length ? (weak? 'Closest datasets, weak matches':'Best datasets for your question') : 'No dataset matched';
-  $('#results').innerHTML = R.results.length ? R.results.map((r,i)=>card(r,i,weak)).join('') : '<p class="empty">Nothing in this catalogue matches those words. Try a simpler phrase, or ask in Bahasa Malaysia.</p>';
+  $('#results').innerHTML = R.results.length ? R.results.map((r,i)=>card(r,i,weak)).join('') : '<div class="empty"><p>Nothing in this catalogue matches those words, even after trying close spellings and similar terms. Try a simpler phrase, or ask in Bahasa Malaysia.</p><div class="chips">'+EXAMPLES.slice(0,4).map(x=>'<button class="chip ex" data-ex="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div></div>';
 }
 function renderBundle(){
   const el=$('#bundle'); if(!state.sel.length){ el.hidden=true; return; }
