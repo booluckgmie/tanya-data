@@ -257,6 +257,7 @@ INDICATORS = [
 
 def read_dosm():
     cpi = [r for r in dosm("cpi_headline_inflation") if r["division"] == "overall"]
+    food = [r for r in dosm("cpi_headline") if r["division"] == "01"]  # division 01: food and non-alcoholic beverages (index level)
     lfs = dosm("lfs_month")
     ipi = [r for r in dosm("ipi") if r["series"] == "growth_yoy"]
     trade = {r["date"][:7]: r for r in dosm("trade_headline") if r["series"] == "abs"}
@@ -268,6 +269,7 @@ def read_dosm():
     construction = [r for r in dosm_file("construction_timeseries") if r["chart_type"] == "growth_yoy"]
     return {
         "cpi": pts(cpi, "inflation_yoy"),
+        "cpi_food_index": pts(food, "index"),
         "unemployment": pts(lfs, "u_rate"),
         "ipi": pts(ipi, "index"),
         "gdp": pts(gdp, "value"),
@@ -339,6 +341,30 @@ def read_prices():
     }
 
 
+NON_FOOD = {"PENJAGAAN DIRI", "PENJAGAAN RUMAH"}  # personal care and household care are in PriceCatcher but not in CPI food
+
+
+def shop_vs_cpi(prices, food_index):
+    """Shop-price change against CPI food over the same 1, 3, 6 and 12 months.
+
+    Shop figure: average of the per-category average item price changes, weighted by items in each food category.
+    CPI figure: change in the division 01 index from N months before its latest month. The two end a few weeks apart
+    and are built differently (the CPI weights goods by household spending), so they are shown side by side, not netted.
+    """
+    idx = dict(food_index)
+    last = max(idx)
+    rows = []
+    for n in (1, 3, 6, 12):
+        cats = [c for c in prices["categories"][str(n)] if c["category"] not in NON_FOOD]
+        items = sum(c["items"] for c in cats)
+        base = idx.get(prev_month(last, n))
+        if not items or not base:
+            continue
+        rows.append({"months": n, "shop": round(sum(c["pct"] * c["items"] for c in cats) / items, 2),
+                     "cpi": round((idx[last] / base - 1) * 100, 2), "items": items})
+    return {"cpi_month": last, "shop_to": prices["period"]["12"]["to_weekdate"], "rows": rows}
+
+
 def prices_insights(p):
     out = []
     src = "ManaMurah, from KPDN PriceCatcher"
@@ -349,6 +375,14 @@ def prices_insights(p):
                         f"Plain average of item price changes within each category, {len(cats)} categories with at least 3 items, to {p['period']['12']['to_weekdate']}. "
                         "Not a basket cost and not weighted by what households buy. Check against CPI before drawing a conclusion.",
                         src + ", category trends", "warn" if top["pct"] >= 5 else "info"))
+    v = p.get("vs_cpi")
+    if v and v["rows"]:
+        r = next((x for x in v["rows"] if x["months"] == 12), v["rows"][-1])
+        gap = r["shop"] - r["cpi"]
+        out.append(card("Shop prices", f"Over {r['months']} months shop prices of food moved {r['shop']:+.1f}%, CPI food {r['cpi']:+.1f}%",
+                        f"Shop figure: plain average of {r['items']} food items' price changes (ManaMurah). CPI food: DOSM division 01, to {month_label(v['cpi_month'])}. "
+                        "They are built differently (CPI weights goods by household spending) and end a few weeks apart, so read the gap of "
+                        f"{gap:+.1f} points as a hint, not a measurement.", src + " and DOSM CPI", "warn" if abs(gap) >= 3 else "info"))
     big = [r for r in p["movers"]["risers"] if r["shops"] >= 30]
     if big:
         r = big[0]
@@ -572,6 +606,7 @@ def main():
     old_file = ROOT / "dist" / "insight-data.js"
     try:
         prices = read_prices()
+        prices["vs_cpi"] = shop_vs_cpi(prices, d["cpi_food_index"])
     except Exception as e:  # a third-party source: keep the last good figures rather than fail the whole build
         print(f"WARNING: ManaMurah prices not updated ({e!r})")
         prices = None

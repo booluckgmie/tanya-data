@@ -217,6 +217,12 @@ h4.sub{margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:
     <div class="mut small" id="pnote"></div>
     <div class="more"><button class="pillbtn" id="pall"></button></div>
   </div>
+  <div class="card" id="vs-cpi-card" style="margin-top:12px" hidden>
+    <h3>Shop prices against CPI food</h3>
+    <p class="small mut" style="margin:2px 0 8px" id="vs-note"></p>
+    <div id="vs-cpi"></div>
+    <div class="key small" style="margin-top:6px"><i style="background:var(--s1)"></i>Shop prices (food items, ManaMurah)</div><div class="key small"><i style="background:var(--s2)"></i>CPI food and non-alcoholic beverages (DOSM)</div>
+  </div>
   <div class="grid wide" style="margin-top:12px">
     <div class="card"><h3>Biggest risers and fallers this month</h3><div class="mut small" id="mv-when"></div>
       <h4 class="sub">Risers</h4><ul class="rowlist" id="mv-up"></ul><h4 class="sub">Fallers</h4><ul class="rowlist" id="mv-down"></ul></div>
@@ -449,6 +455,13 @@ $('#sources-list').innerHTML=`<ul style="margin:0;padding-left:18px">
 const PR=D.prices;
 let pm='12',pAll=false;
 const title=t=>t.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+function drawVsCpi(){
+  const v=PR&&PR.vs_cpi;if(!v||!v.rows.length)return;
+  $('#vs-cpi-card').hidden=false;
+  if(!$('#vs-cpi').clientWidth)return;
+  bars($('#vs-cpi'),v.rows.flatMap(r=>[{n:`${r.months} month${r.months>1?'s':''}: shops`,v:r.shop,c:'var(--s1)'},{n:`${r.months} month${r.months>1?'s':''}: CPI food`,v:r.cpi,c:'var(--s2)'}]),v=>sign(v)+'%');
+  $('#vs-note').textContent=`Change over the same number of months. Shop prices end ${v.shop_to}; CPI ends ${ml(v.cpi_month)}. The shop figure is a plain average of item price changes; CPI weights goods by household spending. Compare direction, not decimals.`;
+}
 function drawPriceBars(){
   if(!PR||!$('#pcats').clientWidth)return;
   let rows=PR.categories[pm].filter(c=>c.items>=3).sort((a,b)=>b.pct-a.pct);
@@ -476,7 +489,7 @@ if(PR){
   $('#tab-prices').hidden=true;$('#prices').remove();
   document.querySelector('nav.sections .wrap').style.gridTemplateColumns='repeat(5,1fr)';
 }
-let t;const redraw=()=>{drawTrend();drawContrib();drawPriceBars()};
+let t;const redraw=()=>{drawTrend();drawContrib();drawPriceBars();drawVsCpi()};
 const TABS=[...document.querySelectorAll('nav.sections [role=tab]')];
 function openTab(id,fromUser){
   if(!TABS.some(b=>b.getAttribute('aria-controls')===id))id='overview';
