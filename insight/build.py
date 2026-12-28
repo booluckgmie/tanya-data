@@ -13,6 +13,7 @@ import re
 import shutil
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -56,8 +57,8 @@ MONTHS = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogos", "Sep", "Okt",
 NUM = r"-?\d+\.\d"
 
 
-def get(url, timeout=180):
-    req = urllib.request.Request(url, headers={"User-Agent": "dosm-insight/0.1"})
+def get(url, timeout=180, ua="dosm-insight/0.1"):
+    req = urllib.request.Request(url, headers={"User-Agent": ua})
     for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -279,6 +280,90 @@ def read_dosm():
     }
 
 
+# ---------------------------------------------------------------- shop prices (ManaMurah)
+
+# ManaMurah is an independent project summarising KPDN PriceCatcher. Its terms allow quoting with credit and a link back,
+# and querying through its MCP-backed API within rate limits, but not scraping its pages. So only its documented API
+# (https://manamurah.com/llms.txt) is used, a handful of calls a day, five seconds apart as its robots.txt asks.
+MM_API = "https://manamurah.com/api/v2/mcp/{}"
+MM_UA = "tanya-data-insight/0.1 (+https://github.com/booluckgmie/tanya-data; credits ManaMurah)"
+CATEGORY_EN = {
+    "BUAH-BUAHAN": "Fruit", "BAWANG": "Onions and garlic", "BAHAN LAUT": "Fresh seafood", "DAGING": "Meat", "HASIL LAUT KERING": "Dried seafood",
+    "PENJAGAAN DIRI": "Personal care", "UBI KENTANG": "Potatoes", "IKAN DALAM TIN": "Canned fish", "SUSU BAYI": "Infant milk", "BERAS": "Rice",
+    "MENTEGA": "Butter", "AYAM": "Chicken", "TERSEDIA MINUM": "Ready-to-drink", "SAPUAN (SPREADS)": "Spreads", "MAKANAN BAYI": "Baby food",
+    "IKAN DARAT": "Freshwater fish", "GULA": "Sugar", "TEPUNG": "Flour", "MINYAK DAN LEMAK": "Cooking oil and fats", "MI SEGERA": "Instant noodles",
+    "KACANG": "Nuts and pulses", "REMPAH RATUS (BERBUNGKUS)": "Packaged spices", "REMPAH RATUS (TIDAK BERBUNGKUS)": "Loose spices",
+    "KICAP DAN SOS": "Soy and sauces", "BAHAN-BAHAN MINUMAN": "Drink ingredients", "SANTAN (KOTAK)": "Coconut milk", "PENJAGAAN RUMAH": "Household care",
+    "KRIMER DAN SUSU TEPUNG": "Creamer and milk powder", "MEE/KUETIAU": "Noodles", "SAYUR-SAYURAN": "Vegetables", "CILI KERING": "Dried chilli",
+    "KELAPA": "Coconut", "TELUR": "Eggs", "BIHUN": "Vermicelli",
+}
+
+
+def mm(tool, **params):
+    time.sleep(5)  # ManaMurah's robots.txt asks for a 5 second crawl delay
+    q = urllib.parse.urlencode(params)
+    return json.loads(get(MM_API.format(tool) + ("?" + q if q else ""), timeout=60, ua=MM_UA))
+
+
+def read_prices():
+    """Category price change, biggest movers, Semenanjung-Borneo gaps and shop coverage from ManaMurah's public API."""
+    cats, period = {}, {}
+    for months in (1, 3, 6, 12):
+        d = mm("category_trends", months=months, scope="national")
+        period[str(months)] = d["period"]
+        cats[str(months)] = [{
+            "category": c["category"], "name": CATEGORY_EN.get(c["category"], c["category"].title()), "items": c["item_count"],
+            "pct": c["avg_pct_change"],
+            "riser": {"name": c["top_riser"]["item_name"], "pct": c["top_riser"]["pct_change"]} if c.get("top_riser") else None,
+            "faller": {"name": c["top_faller"]["item_name"], "pct": c["top_faller"]["pct_change"]} if c.get("top_faller") else None,
+        } for c in d["categories"]]
+    mv = mm("top_movers", period="monthly", limit=8)
+    row = lambda r: {"name": r["item_name"], "unit": r["unit"], "category": r["category"], "prev": r["prev_price"], "now": r["current_price"],
+                     "pct": r["pct_change"], "yoy": r.get("yoy_pct"), "shops": r["premise_count"]}
+    gap = mm("region_gap", period="monthly", limit=8)
+    grow = lambda r: {"name": r["item_name"], "unit": r["unit"], "category": r["category"], "semenanjung": r["semenanjung_price"],
+                      "borneo": r["borneo_price"], "pct": r["gap_pct"], "semenanjung_shops": r["semenanjung_premises"], "borneo_shops": r["borneo_premises"]}
+    chains = mm("list_chains")["chains"]
+    by_type = {}
+    for c in chains:
+        t = by_type.setdefault(c["chain_type"], {"chains": 0, "premises": 0})
+        t["chains"] += 1
+        t["premises"] += c["premise_count"]
+    return {
+        "source": "ManaMurah (manamurah.com), from KPDN PriceCatcher", "url": "https://manamurah.com/dataviz", "api": "https://manamurah.com/llms.txt",
+        "period": period, "categories": cats,
+        "movers": {"month": mv.get("monthdate"), "since": mv.get("comparison_monthdate"),
+                   "risers": [row(r) for r in mv["risers"]], "fallers": [row(r) for r in mv["fallers"]]},
+        "region": {"month": gap.get("monthdate"), "borneo": [grow(r) for r in gap["borneo_pricier"]], "semenanjung": [grow(r) for r in gap["semenanjung_pricier"]]},
+        "chains": {"count": len(chains), "premises": sum(c["premise_count"] for c in chains), "by_type": by_type},
+    }
+
+
+def prices_insights(p):
+    out = []
+    src = "ManaMurah, from KPDN PriceCatcher"
+    cats = [c for c in p["categories"]["12"] if c["items"] >= 3]
+    if len(cats) >= 3:
+        top, low = max(cats, key=lambda c: c["pct"]), min(cats, key=lambda c: c["pct"])
+        out.append(card("Shop prices", f"Over 12 months {top['name'].lower()} rose most ({top['pct']:+.1f}%) and {low['name'].lower()} fell most ({low['pct']:+.1f}%)",
+                        f"Plain average of item price changes within each category, {len(cats)} categories with at least 3 items, to {p['period']['12']['to_weekdate']}. "
+                        "Not a basket cost and not weighted by what households buy. Check against CPI before drawing a conclusion.",
+                        src + ", category trends", "warn" if top["pct"] >= 5 else "info"))
+    big = [r for r in p["movers"]["risers"] if r["shops"] >= 30]
+    if big:
+        r = big[0]
+        out.append(card("Shop prices", f"{r['name'].title()} up {r['pct']:.0f}% in {month_label(p['movers']['month'][:7])} on the month",
+                        f"RM{r['prev']:.2f} to RM{r['now']:.2f} per {r['unit']}, average of {r['shops']} shops" + (f"; {r['yoy']:+.0f}% on the year." if r.get("yoy") is not None else "."),
+                        src + ", top movers", "warn"))
+    gaps = [r for r in p["region"]["borneo"] if r["semenanjung_shops"] >= 30 and r["borneo_shops"] >= 30]
+    if gaps:
+        r = gaps[0]
+        out.append(card("Shop prices", f"{r['name'].title()} costs {r['pct']:.0f}% more in Borneo than in Semenanjung",
+                        f"RM{r['borneo']:.2f} against RM{r['semenanjung']:.2f} per {r['unit']} in {month_label(p['region']['month'][:7])}, from {r['borneo_shops']} and {r['semenanjung_shops']} shops.",
+                        src + ", region gap"))
+    return out
+
+
 # ---------------------------------------------------------------- peers
 
 def bis(flow, unit_prefix=None):
@@ -484,11 +569,20 @@ def main():
     d = read_dosm()
     p = read_peers()
     trade_release = read_trade_release(*d["exports"][-1])
+    old_file = ROOT / "dist" / "insight-data.js"
+    try:
+        prices = read_prices()
+    except Exception as e:  # a third-party source: keep the last good figures rather than fail the whole build
+        print(f"WARNING: ManaMurah prices not updated ({e!r})")
+        prices = None
+        if old_file.exists():
+            prices = json.loads(old_file.read_text(encoding="utf-8").strip()[len("window.DATA="):-1]).get("prices")
     data = {
         "built": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "mei": mei, "api_composite_latest": api_latest, "dosm": d, "peers": p,
         "indicators": [dict(zip(("id", "sector", "label", "type", "freq", "mode"), i)) for i in INDICATORS],
-        "insights": mei_insights(mei) + dosm_insights(d, trade_release) + peer_insights(p),
+        "prices": prices,
+        "insights": mei_insights(mei) + dosm_insights(d, trade_release) + (prices_insights(prices) if prices else []) + peer_insights(p),
     }
     (ROOT / "dist").mkdir(exist_ok=True)
     out = ROOT / "dist" / "insight-data.js"

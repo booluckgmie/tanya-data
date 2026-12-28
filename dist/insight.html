@@ -114,6 +114,7 @@ nav.sections{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(-
 nav.sections .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-top:8px;padding-bottom:8px}
 nav.sections .wrap::-webkit-scrollbar{display:none}
 nav.sections button{background:none;border:0;border-radius:99px;padding:8px 15px;min-height:40px;white-space:nowrap;color:var(--mut);font-weight:650;display:inline-flex;align-items:center;gap:6px}
+nav.sections button[hidden]{display:none}
 nav.sections button:hover{color:var(--txt)}
 nav.sections button[aria-selected=true]{background:var(--hero2);color:#fff}
 nav.sections .ti{font-size:17px}
@@ -146,7 +147,7 @@ footer.wrap{color:var(--mut);font-size:12.5px;padding-top:18px;padding-bottom:40
 /* phones: bottom tab bar, swipeable key numbers */
 @media (max-width:719px){
   nav.sections{position:fixed;top:auto;bottom:0;left:0;right:0;border-bottom:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);background:color-mix(in srgb,var(--card) 94%,transparent)}
-  nav.sections .wrap{display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding-top:6px;padding-bottom:6px;overflow:visible}
+  nav.sections .wrap{display:grid;grid-template-columns:repeat(6,1fr);gap:0;padding-top:6px;padding-bottom:6px;overflow:visible}
   nav.sections button{flex-direction:column;gap:1px;padding:5px 2px;font-size:11px;min-height:50px;border-radius:14px;justify-content:center}
   nav.sections .ti{font-size:21px}
   main.wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
@@ -155,12 +156,18 @@ footer.wrap{color:var(--mut);font-size:12.5px;padding-top:18px;padding-bottom:40
   .kpis{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -16px;padding:2px 16px 10px;scrollbar-width:none}
   .kpis::-webkit-scrollbar{display:none}
   .kpis .card{flex:0 0 78%;scroll-snap-align:center}
+  .bar>.seg{flex:0 0 auto}
+  .seg button{padding:5px 11px}
   .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:none}
   .sky{padding:18px;min-height:0}.sky h2{font-size:21px}.sun{right:18px;top:18px;width:54px;height:54px}.sun::before{inset:-16px}
   .card{padding:13px 14px}
 }
 @media (max-width:360px){.sky h2,.sky p{max-width:100%}.sun,.cloud{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+.rowlist{list-style:none;margin:4px 0 0;padding:0;font-size:14px}
+.rowlist li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.rowlist li>span:first-child{min-width:0;overflow-wrap:anywhere}.rowlist li>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+h4.sub{margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -174,6 +181,7 @@ footer.wrap{color:var(--mut);font-size:12.5px;padding-top:18px;padding-bottom:40
 <nav class="sections" aria-label="Sections"><div class="wrap" role="tablist">
   <button role="tab" aria-controls="overview" aria-selected="true"><span class="ti" aria-hidden="true">🏠</span>Overview</button>
   <button role="tab" aria-controls="sectors" aria-selected="false"><span class="ti" aria-hidden="true">🏭</span>Sectors</button>
+  <button role="tab" aria-controls="prices" aria-selected="false" id="tab-prices"><span class="ti" aria-hidden="true">🛒</span>Prices</button>
   <button role="tab" aria-controls="cycle" aria-selected="false"><span class="ti" aria-hidden="true">🔄</span>Cycle</button>
   <button role="tab" aria-controls="world" aria-selected="false"><span class="ti" aria-hidden="true">🌏</span>World</button>
   <button role="tab" aria-controls="sources" aria-selected="false"><span class="ti" aria-hidden="true">📖</span>Sources</button>
@@ -197,6 +205,25 @@ footer.wrap{color:var(--mut);font-size:12.5px;padding-top:18px;padding-bottom:40
   <h2 class="sec">By sector</h2>
   <p class="lead">The labels matter. A <b>price index</b> tracks how fast prices change, a <b>volume index</b> tracks the quantity made or sold, and a <b>value</b> series is ringgit at the prices of the day, so inflation is inside it. Read each one's direction, do not compare their levels.</p>
   <div class="sectors" id="sectors-grid"></div>
+</section>
+
+<section class="panel" id="prices" role="tabpanel">
+  <h2 class="sec">Prices at the shop</h2>
+  <p class="lead">What shoppers actually pay, from the Ministry of Domestic Trade's PriceCatcher survey of shops, summarised weekly by ManaMurah. CPI tells you how a typical household's basket moved; this shows individual goods.</p>
+  <p class="small mut" style="margin:-4px 0 12px">Source: <a href="https://manamurah.com/dataviz" target="_blank" rel="noopener">ManaMurah (manamurah.com)</a>, an independent project built on KPDN PriceCatcher, not an agency. Figures are plain averages of item prices, so items with few shops can swing sharply.</p>
+  <div class="card">
+    <div class="bar"><strong>Average price change by category</strong><span class="seg" id="pmonths"></span></div>
+    <div id="pcats"></div>
+    <div class="mut small" id="pnote"></div>
+    <div class="more"><button class="pillbtn" id="pall"></button></div>
+  </div>
+  <div class="grid wide" style="margin-top:12px">
+    <div class="card"><h3>Biggest risers and fallers this month</h3><div class="mut small" id="mv-when"></div>
+      <h4 class="sub">Risers</h4><ul class="rowlist" id="mv-up"></ul><h4 class="sub">Fallers</h4><ul class="rowlist" id="mv-down"></ul></div>
+    <div class="card"><h3>Semenanjung against Borneo</h3><div class="mut small" id="rg-when"></div>
+      <h4 class="sub">Dearer in Borneo</h4><ul class="rowlist" id="rg-b"></ul><h4 class="sub">Dearer in Semenanjung</h4><ul class="rowlist" id="rg-s"></ul></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Who is counted</h3><p class="small mut" id="coverage" style="margin:4px 0 0"></p></div>
 </section>
 
 <section class="panel" id="cycle" role="tabpanel">
@@ -286,7 +313,7 @@ $('#tiles').innerHTML=SERIES.map(([k,l])=>tile({label:l+' index',type:'composite
 
 // ---- insights: short fact cards, most important first
 const TONE={good:'▲ positive',warn:'● watch',bad:'▼ negative',info:'● note'};
-const ICON={'Real GDP growth':'📈','Headline inflation':'🏷️','Unemployment rate':'👷','Leading index':'🧭','Coincident index':'📊','Outlook':'🔮','Trade':'🚢','Industrial production':'⚙️','Wholesale & retail trade':'🛒','Services revenue':'💼','Construction work done':'🏗️','Producer prices (PPI)':'🏭','Lagging index':'🔁','Peers':'🌏'};
+const ICON={'Real GDP growth':'📈','Headline inflation':'🏷️','Unemployment rate':'👷','Leading index':'🧭','Coincident index':'📊','Outlook':'🔮','Trade':'🚢','Shop prices':'🛒','Industrial production':'⚙️','Wholesale & retail trade':'🛒','Services revenue':'💼','Construction work done':'🏗️','Producer prices (PPI)':'🏭','Lagging index':'🔁','Peers':'🌏'};
 const present=[...new Set(D.insights.map(i=>i.topic))];
 const topics=Object.keys(ICON).filter(t=>present.includes(t)).concat(present.filter(t=>!(t in ICON)));
 const SHOW=6;let allFacts=false;
@@ -342,8 +369,9 @@ function bars(el,rows,fmt){
   // narrow screens: name sits above its bar instead of being cut off
   if(!el.clientWidth)return;
   const W=el.clientWidth,stack=W<420,rh=stack?42:30,lw=stack?0:Math.min(230,W*.45),pad=40,H=rows.length*rh;
+  const lneg=rows.some(r=>r.v<0)?58:8; // room for the value label left of the longest negative bar
   const lo=Math.min(0,...rows.map(r=>r.v)),hi=Math.max(0,...rows.map(r=>r.v));
-  const x=v=>lw+(lo<0?pad:8)+(v-lo)/((hi-lo)||1)*(W-lw-(lo<0?pad:8)-pad);
+  const x=v=>lw+lneg+(v-lo)/((hi-lo)||1)*(W-lw-lneg-pad);
   const chars=stack?Math.floor(W/6.4):Math.floor(lw/6);
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" class="bars" role="img">${rows.map((r,i)=>{
     const a=x(0),b=x(r.v),top=i*rh+(stack?19:7),h=16,w=Math.abs(b-a),rad=Math.min(4,w),dir=r.v<0?-1:1;
@@ -412,11 +440,43 @@ buildRace();
 $('#sources-list').innerHTML=`<ul style="margin:0;padding-left:18px">
 <li>Composite indices and contributions: <a href="${esc(M.url)}">DOSM Malaysian Economic Indicators, ${ml(M.month)}</a> (PDF, Tables 1 to 4). DOSM's open data API stops at ${ml(D.api_composite_latest)} for these indices, so the report is used.</li>
 <li>GDP, consumer and producer prices, unemployment, industrial production, wholesale &amp; retail trade, external trade: <a href="https://data.gov.my/data-catalogue">data.gov.my API</a>. Services revenue and construction work done: the files behind OpenDOSM's <a href="https://open.dosm.gov.my/dashboard/services-statistics">services</a> and <a href="https://open.dosm.gov.my/dashboard/construction-statistics">construction</a> dashboards.</li>
+<li>Shop prices: <a href="https://manamurah.com/llms.txt">ManaMurah (manamurah.com)</a>, an independent project that summarises the Ministry of Domestic Trade's PriceCatcher survey, read through its public API. Credit and link back as its terms ask.</li>
 <li>Country inflation and policy rates: <a href="https://data.bis.org/bulkdownload">BIS bulk downloads</a>.</li>
 <li>Country GDP and unemployment: <a href="https://data.worldbank.org">World Bank</a>.</li>
 <li>Insight text is generated by fixed rules in insight/build.py, not written by a person. Check the source before quoting.</li></ul>`;
 
-let t;const redraw=()=>{drawTrend();drawContrib()};
+// ---- shop prices (ManaMurah): from its public API, credited on the page
+const PR=D.prices;
+let pm='12',pAll=false;
+const title=t=>t.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+function drawPriceBars(){
+  if(!PR||!$('#pcats').clientWidth)return;
+  let rows=PR.categories[pm].filter(c=>c.items>=3).sort((a,b)=>b.pct-a.pct);
+  const hidden=PR.categories[pm].length-rows.length,total=rows.length;
+  if(!pAll&&rows.length>12)rows=[...rows.slice(0,6),...rows.slice(-6)];
+  bars($('#pcats'),rows.map(c=>({n:`${c.name} (${c.items})`,v:c.pct,c:c.pct<0?'var(--neg)':'var(--s1)'})),v=>sign(v)+'%');
+  const per=PR.period[pm];
+  $('#pnote').textContent=`Weeks ${per.from_weekdate} to ${per.to_weekdate}. The number in brackets is how many items were averaged. ${hidden} categor${hidden===1?'y':'ies'} with fewer than 3 items left out.`;
+  const b=$('#pall');b.hidden=total<=12;b.textContent=pAll?'Show fewer':`Show all ${total} categories`;
+}
+if(PR){
+  const mrow=r=>`<li><span>${esc(title(r.name))} <span class="mut small">${esc(r.unit)}</span></span><span>${sign(r.pct)}%${r.shops<10?' <span class="tag" title="Fewer than 10 shops reported this item">few shops</span>':''}</span></li>`;
+  $('#mv-when').textContent=`${ml(PR.movers.month.slice(0,7))} against ${ml(PR.movers.since.slice(0,7))}. Items reported by fewer than 10 shops are tagged.`;
+  $('#mv-up').innerHTML=PR.movers.risers.slice(0,5).map(mrow).join('');
+  $('#mv-down').innerHTML=PR.movers.fallers.slice(0,5).map(mrow).join('');
+  const thick=r=>Math.min(r.semenanjung_shops,r.borneo_shops)>=10,grow=r=>`<li><span>${esc(title(r.name))} <span class="mut small">${esc(r.unit)}</span><br><span class="small mut">RM${r.semenanjung.toFixed(2)} Semenanjung · RM${r.borneo.toFixed(2)} Borneo (${r.semenanjung_shops} and ${r.borneo_shops} shops)</span></span><span>${sign(Math.abs(r.pct))}%</span></li>`;
+  $('#rg-when').textContent=`${ml(PR.region.month.slice(0,7))}. Only items with at least 10 shops on both sides.`;
+  $('#rg-b').innerHTML=PR.region.borneo.filter(thick).slice(0,5).map(grow).join('')||'<li class="mut">None with enough shops.</li>';
+  $('#rg-s').innerHTML=PR.region.semenanjung.filter(thick).slice(0,5).map(r=>grow({...r,pct:-r.pct})).join('')||'<li class="mut">None with enough shops.</li>';
+  const T={HYPERMARKET:'hypermarkets',SUPERMARKET:'supermarkets',MINIMART:'minimarkets',SUNDRY:'sundry shops',CONVENIENCE:'convenience stores',WET_MARKET:'wet markets',BORONG:'wholesale',RESTAURANT:'restaurants',FOODCOURT:'food courts'};
+  $('#coverage').textContent=`ManaMurah's list of the ${PR.chains.count} largest retail chains covers ${PR.chains.premises.toLocaleString('en-MY')} shops: `+Object.entries(PR.chains.by_type).sort((a,b)=>b[1].premises-a[1].premises).map(([k,v])=>`${v.premises.toLocaleString('en-MY')} ${T[k]||k.toLowerCase()} (${v.chains} chain${v.chains>1?'s':''})`).join(', ')+'. This counts chain shops only.';
+  seg($('#pmonths'),[['1','1 month'],['3','3 months'],['6','6 months'],['12','12 months']],pm,k=>{pm=k;drawPriceBars()});
+  $('#pall').onclick=()=>{pAll=!pAll;drawPriceBars()};
+}else{
+  $('#tab-prices').hidden=true;$('#prices').remove();
+  document.querySelector('nav.sections .wrap').style.gridTemplateColumns='repeat(5,1fr)';
+}
+let t;const redraw=()=>{drawTrend();drawContrib();drawPriceBars()};
 const TABS=[...document.querySelectorAll('nav.sections [role=tab]')];
 function openTab(id,fromUser){
   if(!TABS.some(b=>b.getAttribute('aria-controls')===id))id='overview';

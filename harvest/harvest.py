@@ -12,7 +12,7 @@ Standard library only.
 """
 import argparse, glob, json, os, re, subprocess, sys, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import bnm, devdocs, doe, dosm_archive, electiondata, moh, mohe, mpob, napic, sharecode, tolls
+import bnm, devdocs, doe, dosm_archive, electiondata, manamurah, moh, mohe, mpob, napic, sharecode, tolls
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -26,6 +26,7 @@ PORTALS = {
     'bnmapi': ('BNM Open API', 'https://apikijangportal.bnm.gov.my'),
     'mohgithub': ('MOH on GitHub', 'https://github.com/MoH-Malaysia'),
     'electiondata': ('ElectionData.MY', 'https://electiondata.my'),
+    'manamurah': ('ManaMurah', 'https://manamurah.com'),
     'devdocs': ('data.gov.my API docs', 'https://developer.data.gov.my'),
     'llm': ('LLM', 'https://www.llm.gov.my'),
     'datagovarchive': ('old data.gov.my portal', 'https://www.data.gov.my/data'),
@@ -345,11 +346,25 @@ def main():
     ap.add_argument('--no-probe', action='store_true', help='skip live API probes')
     ap.add_argument('--moh-dir', default=os.path.join(ROOT, '.cache', 'moh'), help='where the MoH-Malaysia repositories are cloned')
     ap.add_argument('--sharecode-dir', default=os.path.join(ROOT, '.cache', 'sharecode'), help='where booluckgmie/sharecode is cloned (into a sharecode/ subfolder)')
-    ap.add_argument('--skip', nargs='*', default=[], choices=['bnm', 'moh', 'electiondata', 'sharecode', 'napic', 'devdocs', 'tolls', 'doe', 'dosm_archive', 'mpob', 'mohe'], help='leave a source out')
+    ap.add_argument('--skip', nargs='*', default=[], choices=['bnm', 'moh', 'electiondata', 'sharecode', 'napic', 'devdocs', 'tolls', 'doe', 'dosm_archive', 'mpob', 'mohe', 'manamurah'], help='leave a source out')
+    ap.add_argument('--only', choices=['manamurah'], help='rebuild just this source and merge it into the existing registry (other records, and their link checks, are kept)')
     ap.add_argument('--out', default=os.path.join(ROOT, 'registry', 'registry.json'))
     a = ap.parse_args()
     meta = ensure_meta(a.meta)
     ag = Agencies(meta)
+    if a.only:  # merge mode: replace one adapter's records, keep everything else as is
+        reg = json.load(open(a.out, encoding='utf-8'))
+        new = manamurah.build_manamurah(ag, log)
+        keep = [r for r in reg['records'] if 'manamurah' not in r.get('portals', [])]
+        reg['records'] = keep + new
+        link_graph(reg['records'])
+        reg['counts'] = {k: sum(1 for r in reg['records'] if r['kind'] == k) for k in {r['kind'] for r in reg['records']}}
+        if not any(x['name'].startswith('ManaMurah') for x in reg['sources']):
+            reg['sources'].append({'name': 'ManaMurah (independent project; KPDN PriceCatcher and FAMA prices)', 'url': 'https://manamurah.com/llms.txt'})
+        with open(a.out, 'w', encoding='utf-8') as f:
+            json.dump(reg, f, ensure_ascii=False, separators=(',', ':'))
+        log('merged %d records into %s' % (len(new), a.out))
+        return
     recs = build_datasets(meta, ag) + build_publications(meta, ag) + build_dashboards(meta, ag)
     if 'mohe' not in a.skip:
         recs += mohe.build_mohe(ag, log)
@@ -363,6 +378,8 @@ def main():
         recs += devdocs.build_devdocs(ag, infer_keys, os.path.join(ROOT, '.cache', 'devdocs'), log, not a.no_probe)
     if 'bnm' not in a.skip:
         recs += bnm.build_bnm(ag, infer_keys, os.path.join(ROOT, '.cache', 'bnm'), log)
+    if 'manamurah' not in a.skip:
+        recs += manamurah.build_manamurah(ag, log)
     if 'electiondata' not in a.skip:
         recs += electiondata.build_electiondata(ag, infer_keys, os.path.join(ROOT, '.cache', 'electiondata'), log)
     if 'napic' not in a.skip:
@@ -387,6 +404,7 @@ def main():
                     {'name': 'data.gov.my developer docs (Open API)', 'url': 'https://developer.data.gov.my/'},
                     {'name': 'BNM Open API specification', 'url': 'https://api.bnm.gov.my/api/specification/categories'},
                     {'name': 'MoH-Malaysia GitHub repositories', 'url': 'https://github.com/MoH-Malaysia'},
+                    {'name': 'ManaMurah (independent project; KPDN PriceCatcher and FAMA prices)', 'url': 'https://manamurah.com/llms.txt'},
                     {'name': 'ElectionData.MY data catalogue (independent project)', 'url': 'https://electiondata.my/data-catalogue/'},
                     {'name': 'NAPIC publications portal (JPPH)', 'url': 'https://napic.jpph.gov.my/ms/archives/pasaran-harta-tanah'},
                     {'name': 'booluckgmie/sharecode archive (allowlisted folders only)', 'url': 'https://github.com/booluckgmie/sharecode'}],

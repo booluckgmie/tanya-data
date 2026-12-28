@@ -15,7 +15,7 @@ from datetime import date, datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEAD = (404, 410)
 PORTAL_NAME = {'datagovmy': 'data.gov.my', 'opendosm': 'OpenDOSM', 'kkmnow': 'KKMNOW', 'databnm': 'data.bnm.gov.my',
-               'bnmapi': 'BNM Open API', 'mohgithub': 'MOH on GitHub', 'electiondata': 'ElectionData.MY',
+               'bnmapi': 'BNM Open API', 'mohgithub': 'MOH on GitHub', 'electiondata': 'ElectionData.MY', 'manamurah': 'ManaMurah',
                'sharecode': 'GitHub archive', 'doeapims': 'DOE APIMS', 'gso': 'GSO', 'sabahjobs': 'Sabah job portal',
                'napic': 'NAPIC', 'mpob': 'MPOB', 'bursa': 'Bursa Malaysia',
                'llm': 'LLM', 'datagovarchive': 'old data.gov.my portal', 'dosm': 'DOSM', 'mohe': 'MOHE repository'}
