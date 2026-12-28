@@ -8,10 +8,7 @@
 :root{color-scheme:light;--paper:#EAF0EC;--card:#FAFCFB;--ink:#13262D;--bg:var(--paper);--surface:var(--card);--txt:var(--ink);--line:#C4D1CC;--mut:#50646B;--s1:#257de0;--s2:#f47230;--s3:#00b894;--neg:#ec4647;--ctx:#b5b9c0;--good:#008a17;--warn:#9a6700;--bad:#c62828}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#0D191E;--card:#14252B;--ink:#E5EEEA;--line:#294048;--mut:#98ADB1;--s1:#338ced;--s2:#e76624;--s3:#00a888;--neg:#eb6263;--ctx:#55585f;--good:#3fb950;--warn:#d29922;--bad:#f85149}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,Segoe UI,sans-serif}
-main{max-width:1100px;margin:auto;padding:20px 16px 48px}
-.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}.brand{font-weight:800;font-size:22px}
-.tabs{display:flex;gap:4px;margin-right:auto;margin-left:12px}.tabs a{color:var(--ink);padding:6px 14px;border-radius:999px;font-size:14px;text-decoration:none;border:1px solid transparent}.tabs a[aria-current="page"]{background:var(--ink);color:var(--paper)}.tabs a:not([aria-current]):hover{border-color:var(--line)}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
 h1{margin:0;font-size:22px}h2{font-size:16px;margin:32px 0 10px}h3{font-size:14px;margin:0 0 6px}
 a{color:var(--s1)}
 .mut{color:var(--mut)}.small{font-size:12px}
@@ -66,7 +63,7 @@ select{background:var(--surface);color:var(--txt);border:1px solid var(--line);b
 .spark{width:100%;height:34px;margin-top:6px}
 /* ---- race */
 .race{position:relative;margin-bottom:8px}
-.lane{position:absolute;left:0;right:0;height:28px;display:grid;grid-template-columns:minmax(90px,140px) 1fr 46px;align-items:center;gap:8px;font-size:12.5px}
+.lane{position:absolute;left:0;right:0;height:28px;display:grid;grid-template-columns:minmax(110px,160px) 1fr 46px;align-items:center;gap:8px;font-size:12.5px}
 .lane b{text-align:right;font-weight:500}.lane i{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--ctx);min-width:2px}
 .lane.me i{background:var(--s1)}.lane.me b,.lane.me em{font-weight:800}.lane.neg i{background:var(--neg)}
 .lane em{font-style:normal;font-variant-numeric:tabular-nums}
@@ -90,64 +87,156 @@ select{background:var(--surface);color:var(--txt);border:1px solid var(--line);b
 @keyframes rise{from{opacity:0;transform:translateY(18px)}}
 @keyframes draw{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
 @keyframes grow{from{transform:scaleX(0)}}
+
+/* country flags: native emoji where the system has them; this small font (only the flag code points) fills in on Windows */
+@font-face{font-family:'Twemoji Country Flags';unicode-range:U+1F1E6-1F1FF,U+1F3F4,U+E0062-E007F;font-display:swap;src:url('https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1.8/dist/TwemojiCountryFlags.woff2') format('woff2')}
+.flag{font-family:'Twemoji Country Flags','Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;font-size:17px;line-height:1;margin-right:6px;vertical-align:-1px}
+/* ---- layout: hero, pill tabs, phone bottom bar, rounded cards (same pattern as the MPOB palm oil dashboard) */
+:root{--hero1:#0b3f3d;--hero2:#1F6F6B;--hero3:#6cc4b8;--amber:#e3a008;--soft:#E1EBE6;--shadow:0 1px 2px rgba(20,40,40,.06),0 6px 18px rgba(20,40,40,.06)}
+@media (prefers-color-scheme:dark){:root{--hero1:#07282b;--hero2:#124b4a;--hero3:#2f8a82;--soft:#1b2f35;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.28)}}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:64px}
+:focus-visible{outline:3px solid var(--s1);outline-offset:2px;border-radius:6px}
+.wrap{width:100%;max-width:1200px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right))}
+.hero{background:linear-gradient(120deg,var(--hero1),var(--hero2) 62%,var(--hero3));color:#fff}
+.hero .wrap{padding-top:max(14px,env(safe-area-inset-top));padding-bottom:20px}
+.toprow{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:16px}
+.toprow .brand{font-weight:800;font-size:18px}
+.site{display:flex;gap:4px;flex-wrap:wrap}
+.site a{color:#fff;text-decoration:none;padding:5px 13px;border-radius:99px;font-size:13.5px;border:1px solid transparent;opacity:.88}
+.site a:hover{opacity:1}.site a[aria-current=page]{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.38);opacity:1}
+.hero h1{font-size:clamp(23px,5.4vw,36px);letter-spacing:-.015em;margin:0;line-height:1.15}
+.hero .hl{background:linear-gradient(90deg,#ffe29a,#c8f7a8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:8px 0 0;max-width:62ch;opacity:.94}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);color:#fff;padding:4px 12px;border-radius:99px;font-size:12.5px}
+.chip a{color:#fff}
+nav.sections{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+nav.sections .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-top:8px;padding-bottom:8px}
+nav.sections .wrap::-webkit-scrollbar{display:none}
+nav.sections button{background:none;border:0;border-radius:99px;padding:8px 15px;min-height:40px;white-space:nowrap;color:var(--mut);font-weight:650;display:inline-flex;align-items:center;gap:6px}
+nav.sections button:hover{color:var(--txt)}
+nav.sections button[aria-selected=true]{background:var(--hero2);color:#fff}
+nav.sections .ti{font-size:17px}
+main.wrap{padding-top:22px;padding-bottom:56px;min-height:60vh}
+.panel{display:none}.panel.on{display:block;animation:rise .4s ease both}
+h2.sec{font-size:clamp(17px,3.6vw,20px);margin:30px 0 4px}.panel>h2.sec:first-child{margin-top:4px}
+.lead{color:var(--mut);margin:0 0 12px;max-width:72ch}
+.card{border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
+.seg{display:inline-flex;background:var(--soft);border-radius:99px;padding:3px;gap:2px;flex-wrap:wrap;max-width:100%}
+.seg button{border:0;background:none;border-radius:99px;padding:5px 13px;min-height:34px;color:var(--mut);font-weight:650;font-size:13px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--hero2);color:#fff}
+.pillbtn{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:8px 18px;min-height:40px;font-weight:650}
+.more{display:flex;justify-content:center;margin-top:12px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.chartbox{position:relative;width:100%}
+/* fact cards ("What the numbers say") */
+.insight{display:flex;gap:12px;align-items:flex-start}
+.ico{flex:none;width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:23px;background:var(--soft)}
+.insight .t{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.insight p{margin:3px 0 0;font-size:15.5px;font-weight:600}
+.insight details{margin-top:6px}
+.insight details p{font-weight:400;font-size:13.5px;margin:6px 0 0}
+.insight>div{min-width:0}
+.tag{font-size:11.5px;border-radius:99px;padding:1px 8px;background:var(--soft);color:var(--mut);white-space:nowrap;text-transform:none;letter-spacing:0}
+.tag.good{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.tag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.tag.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+footer.wrap{color:var(--mut);font-size:12.5px;padding-top:18px;padding-bottom:40px;border-top:1px solid var(--line)}
+.sky{border-radius:16px}.sky h2{max-width:calc(100% - 110px)}.sky p{max-width:calc(100% - 110px)}
+/* phones: bottom tab bar, swipeable key numbers */
+@media (max-width:719px){
+  nav.sections{position:fixed;top:auto;bottom:0;left:0;right:0;border-bottom:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);background:color-mix(in srgb,var(--card) 94%,transparent)}
+  nav.sections .wrap{display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding-top:6px;padding-bottom:6px;overflow:visible}
+  nav.sections button{flex-direction:column;gap:1px;padding:5px 2px;font-size:11px;min-height:50px;border-radius:14px;justify-content:center}
+  nav.sections .ti{font-size:21px}
+  main.wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  footer.wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  html{scroll-padding-top:12px}
+  .kpis{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -16px;padding:2px 16px 10px;scrollbar-width:none}
+  .kpis::-webkit-scrollbar{display:none}
+  .kpis .card{flex:0 0 78%;scroll-snap-align:center}
+  .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:none}
+  .sky{padding:18px;min-height:0}.sky h2{font-size:21px}.sun{right:18px;top:18px;width:54px;height:54px}.sun::before{inset:-16px}
+  .card{padding:13px 14px}
+}
+@media (max-width:360px){.sky h2,.sky p{max-width:100%}.sun,.cloud{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<main>
-  <div class="top"><div class="brand">Tanya Data</div><nav class="tabs" aria-label="Sections"><a href="index.html">Find data</a><a href="insight.html" aria-current="page">Macro insight</a></nav></div>
-  <h1>Malaysia Macro Insight</h1>
-  <div class="mut small" id="meta"></div>
+<header class="hero"><div class="wrap">
+  <div class="toprow"><div class="brand">Tanya Data</div><nav class="site" aria-label="Site"><a href="index.html">Find data</a><a href="insight.html" aria-current="page">Macro insight</a></nav></div>
+  <h1>Malaysia's economy <span class="hl">at a glance</span></h1>
+  <p>Growth, prices and jobs from DOSM, set beside peer countries, in plain language. Unofficial.</p>
+  <div class="chips"><span class="chip" id="chip-built"></span><span class="chip" id="chip-report"></span></div>
+</div></header>
 
+<nav class="sections" aria-label="Sections"><div class="wrap" role="tablist">
+  <button role="tab" aria-controls="overview" aria-selected="true"><span class="ti" aria-hidden="true">🏠</span>Overview</button>
+  <button role="tab" aria-controls="sectors" aria-selected="false"><span class="ti" aria-hidden="true">🏭</span>Sectors</button>
+  <button role="tab" aria-controls="cycle" aria-selected="false"><span class="ti" aria-hidden="true">🔄</span>Cycle</button>
+  <button role="tab" aria-controls="world" aria-selected="false"><span class="ti" aria-hidden="true">🌏</span>World</button>
+  <button role="tab" aria-controls="sources" aria-selected="false"><span class="ti" aria-hidden="true">📖</span>Sources</button>
+</div></nav>
+
+<main class="wrap">
+<section class="panel on" id="overview" role="tabpanel">
   <section class="sky" id="sky" aria-label="Economy weather"></section>
 
-  <h2>Headline indicators</h2>
-  <div class="grid hl" id="headline"></div>
-  <div class="mut small" style="margin-top:8px">Output, prices and jobs: the three figures most people mean by "the economy".</div>
+  <h2 class="sec">Headline indicators</h2>
+  <p class="lead">Output, prices and jobs: the three figures most people mean by "the economy".</p>
+  <div class="grid kpis hl" id="headline"></div>
 
-  <h2>By sector</h2>
-  <div class="mut small" style="margin:-6px 0 4px">The labels matter. A <b>price index</b> tracks how fast prices change, a <b>volume index</b> tracks the quantity made or sold, and a <b>value</b> series is ringgit at the prices of the day, so inflation is inside it. Read each one's direction, do not compare their levels.</div>
-  <div class="sectors" id="sectors"></div>
+  <h2 class="sec">What the numbers say</h2>
+  <p class="lead">Short notes from the latest data. Arrows show direction, not whether it is good for you. Open one for the detail and its source.</p>
+  <div class="grid wide" id="facts"></div>
+  <div class="more"><button class="pillbtn" id="facts-more" hidden></button></div>
+</section>
 
-  <h2>Business-cycle indices</h2>
-  <div class="grid" id="tiles"></div>
+<section class="panel" id="sectors" role="tabpanel">
+  <h2 class="sec">By sector</h2>
+  <p class="lead">The labels matter. A <b>price index</b> tracks how fast prices change, a <b>volume index</b> tracks the quantity made or sold, and a <b>value</b> series is ringgit at the prices of the day, so inflation is inside it. Read each one's direction, do not compare their levels.</p>
+  <div class="sectors" id="sectors-grid"></div>
+</section>
 
-  <h2>What the numbers say</h2>
-  <label class="small mut" for="topic" style="display:block;margin-bottom:6px">Choose an indicator</label>
-  <select id="topic" aria-controls="insight-box"></select>
-  <div class="card" id="insight-box" style="margin-top:10px" hidden aria-live="polite"></div>
-
-  <h2>Composite indices (2015 = 100)</h2>
-  <div class="card">
-    <div class="bar" id="range"></div>
+<section class="panel" id="cycle" role="tabpanel">
+  <h2 class="sec">Business-cycle indices</h2>
+  <p class="lead">DOSM's leading, coincident and lagging indices, 2015 = 100. The leading index is built to move four to six months ahead.</p>
+  <div class="grid kpis" id="tiles"></div>
+  <div class="card" style="margin-top:12px">
+    <div class="bar"><strong>Composite indices</strong><span class="seg" id="range"></span></div>
     <div id="legend" class="small"></div>
     <div class="chart" id="trend"></div>
     <details><summary>Data table</summary><div class="scroll" id="trend-table"></div></details>
   </div>
-
-  <h2 id="contrib-h"></h2>
-  <div class="mut small" style="margin:-6px 0 8px">Points each component added to or took from the index's monthly % change. Not growth in the component itself.</div>
-  <div class="bar" id="cmonth"></div>
+  <h2 class="sec" id="contrib-h"></h2>
+  <p class="lead">Points each component added to or took from the index's monthly % change. Not growth in the component itself.</p>
+  <div class="bar"><span class="seg" id="cmonth"></span></div>
   <div class="grid wide">
     <div class="card"><h3>Leading index</h3><div id="c-leading"></div></div>
     <div class="card"><h3>Coincident index</h3><div id="c-coincident"></div></div>
     <div class="card"><h3>Lagging index</h3><div id="c-lagging"></div></div>
   </div>
+</section>
 
-  <h2>Against other countries</h2>
-  <div class="mut small" style="margin:-6px 0 8px">Only measures with a common definition. DOSM's leading index is not compared: other countries build theirs differently.</div>
-  <label class="small mut" for="metric" style="display:block;margin-bottom:6px">Choose an indicator</label>
-  <select id="metric"></select>
-  <div class="card" style="margin-top:10px">
-    <h3 id="peer-h"></h3>
+<section class="panel" id="world" role="tabpanel">
+  <h2 class="sec">Against other countries</h2>
+  <p class="lead">Only measures with a common definition. DOSM's leading index is not compared: other countries build theirs differently.</p>
+  <div class="card">
+    <div class="bar"><span class="seg" id="metric"></span></div>
+    <h3 id="peer-h" style="margin-top:6px"></h3>
     <div class="bar"><button id="race-play">▶ Play</button><input type="range" id="race-range" aria-label="Period"><span id="race-month"></span></div>
     <div class="race" id="race"></div>
     <div class="mut small" id="peer-note"></div>
   </div>
+</section>
 
-
-  <h2>Sources</h2>
-  <div class="card small" id="sources"></div>
+<section class="panel" id="sources" role="tabpanel">
+  <h2 class="sec">Sources</h2>
+  <div class="card small" id="sources-list"></div>
+</section>
 </main>
+<footer class="wrap">Unofficial. Not a service of DOSM, BIS or the World Bank. Insight text comes from fixed rules in insight/build.py, not from a person: check the source before quoting.</footer>
 
 <script src="insight-data.js"></script>
 <script>
@@ -163,11 +252,12 @@ function seg(el,items,current,pick){
     [...el.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));pick(k)};
 }
 
-if(!D){$('#meta').textContent='insight-data.js not found. Run: python insight/build.py';throw new Error('no data')}
+if(!D){document.querySelector('.hero p').textContent='insight-data.js not found. Run: python insight/build.py';throw new Error('no data')}
 const M=D.mei, S=M.series, months=Object.keys(S).sort();
 const SERIES=[['leading','Leading','var(--s1)'],['coincident','Coincident','var(--s2)'],['lagging','Lagging','var(--s3)']];
 
-$('#meta').innerHTML=`Unofficial. Built ${esc(D.built)} from DOSM, BIS and World Bank. Latest indicator report: <a href="${esc(M.url)}" target="_blank" rel="noopener">${ml(M.month)}</a>.`;
+$('#chip-built').textContent='Built '+D.built;
+$('#chip-report').innerHTML=`Indicator report: <a href="${esc(M.url)}" target="_blank" rel="noopener">${ml(M.month)}</a>`;
 
 // ---- tiles
 const last=a=>a[a.length-1];
@@ -191,27 +281,31 @@ function indTile(ind){
 $('#headline').innerHTML=['gdp','cpi','unemployment'].map(id=>tile(indTile(byId[id]))).join('');
 const sectorInds=IND.filter(i=>!['gdp','unemployment'].includes(i.id)); // those two are the headline tiles above
 const sectors=[...new Set(sectorInds.map(i=>i.sector))];
-$('#sectors').innerHTML=sectors.map(sec=>`<div><h3 class="sechead">${esc(sec)}</h3><div class="stack">${sectorInds.filter(i=>i.sector===sec).map(i=>tile(indTile(i))).join('')}</div></div>`).join('');
+$('#sectors-grid').innerHTML=sectors.map(sec=>`<div><h3 class="sechead">${esc(sec)}</h3><div class="stack">${sectorInds.filter(i=>i.sector===sec).map(i=>tile(indTile(i))).join('')}</div></div>`).join('');
 $('#tiles').innerHTML=SERIES.map(([k,l])=>tile({label:l+' index',type:'composite',value:cur[k].toFixed(1),sub:`${sign(cur[k+'_yoy'])}% year on year`,when:ml(M.month),series:months.slice(-36).map(m=>S[m][k]),note:'last 36 months'})).join('');
 
-// ---- insights: pick an indicator, read one short box
+// ---- insights: short fact cards, most important first
 const TONE={good:'▲ positive',warn:'● watch',bad:'▼ negative',info:'● note'};
-const topics=[...new Set(D.insights.map(i=>i.topic))];
-$('#topic').innerHTML='<option value="">Choose an indicator…</option>'+topics.map(t=>`<option>${esc(t)}</option>`).join('');
-$('#topic').onchange=e=>{
-  const t=e.target.value,box=$('#insight-box');
-  if(!t){box.hidden=true;return}
-  const cs=D.insights.filter(i=>i.topic===t),[a,...rest]=cs;
-  box.hidden=false;
-  box.innerHTML=`<div class="tone ${a.tone}">${TONE[a.tone]} · ${esc(t)}</div><h3 style="margin-top:4px">${esc(a.title)}</h3>`
-    +(rest.length?`<ul>${rest.map(c=>`<li>${esc(c.title)}</li>`).join('')}</ul>`:'')
-    +`<details><summary>Detail and source</summary>${cs.map(c=>`<p><b>${esc(c.title)}</b><br>${esc(c.detail)}<br><span class="small mut">${esc(c.source)}</span></p>`).join('')}</details>`;
-};
+const ICON={'Real GDP growth':'📈','Headline inflation':'🏷️','Unemployment rate':'👷','Leading index':'🧭','Coincident index':'📊','Outlook':'🔮','Trade':'🚢','Industrial production':'⚙️','Wholesale & retail trade':'🛒','Services revenue':'💼','Construction work done':'🏗️','Producer prices (PPI)':'🏭','Lagging index':'🔁','Peers':'🌏'};
+const present=[...new Set(D.insights.map(i=>i.topic))];
+const topics=Object.keys(ICON).filter(t=>present.includes(t)).concat(present.filter(t=>!(t in ICON)));
+const SHOW=6;let allFacts=false;
+function drawFacts(){
+  const list=allFacts?topics:topics.slice(0,SHOW);
+  $('#facts').innerHTML=list.map(t=>{
+    const cs=D.insights.filter(i=>i.topic===t),a=cs[0];
+    return `<article class="card insight"><div class="ico" aria-hidden="true">${ICON[t]||'•'}</div><div><div class="t">${esc(t)} <span class="tag ${a.tone}">${TONE[a.tone]}</span></div><p>${esc(a.title)}</p>`
+      +`<details><summary>Detail and source${cs.length>1?` (${cs.length} notes)`:''}</summary>${cs.map(c=>`<p>${cs.length>1?`<b>${esc(c.title)}</b><br>`:''}${esc(c.detail)}<br><span class="small mut">${esc(c.source)}</span></p>`).join('')}</details></div></article>`}).join('');
+  const b=$('#facts-more');b.hidden=topics.length<=SHOW;b.textContent=allFacts?'Show fewer':`Show all ${topics.length} notes`;
+}
+$('#facts-more').onclick=()=>{allFacts=!allFacts;drawFacts()};
+drawFacts();
 
 // ---- trend
 let range='10';
 function drawTrend(){
   const el=$('#trend'), ms=range==='all'?months:months.slice(-(+range*12+1));
+  if(!el.clientWidth)return; // panel not shown yet
   const W=el.clientWidth,H=280,L=34,R=44,T=10,B=22;
   const vals=ms.flatMap(m=>SERIES.map(s=>S[m][s[0]]));
   const step=(Math.max(...vals)-Math.min(...vals))>40?20:10;
@@ -246,10 +340,11 @@ seg($('#range'),[['3','3 years'],['10','10 years'],['all','Since 2000']],range,k
 // ---- horizontal bars, zero baseline
 function bars(el,rows,fmt){
   // narrow screens: name sits above its bar instead of being cut off
+  if(!el.clientWidth)return;
   const W=el.clientWidth,stack=W<420,rh=stack?42:30,lw=stack?0:Math.min(230,W*.45),pad=40,H=rows.length*rh;
   const lo=Math.min(0,...rows.map(r=>r.v)),hi=Math.max(0,...rows.map(r=>r.v));
   const x=v=>lw+(lo<0?pad:8)+(v-lo)/((hi-lo)||1)*(W-lw-(lo<0?pad:8)-pad);
-  const chars=stack?99:Math.floor(lw/6);
+  const chars=stack?Math.floor(W/6.4):Math.floor(lw/6);
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" class="bars" role="img">${rows.map((r,i)=>{
     const a=x(0),b=x(r.v),top=i*rh+(stack?19:7),h=16,w=Math.abs(b-a),rad=Math.min(4,w),dir=r.v<0?-1:1;
     const bar=w<.5?'':`<path class="${r.v<0?'neg':''}" fill="${r.c}" d="M${a},${top}H${b-dir*rad}q${dir*rad},0 ${dir*rad},${rad}v${h-2*rad}q0,${rad} ${-dir*rad},${rad}H${a}Z"/>`;
@@ -277,6 +372,7 @@ const METRICS={
   unemployment:{label:'Unemployment rate (annual)',title:'Unemployment rate, % (ILO modelled estimate)',src:'World Bank',dec:1},
 };
 let metric='cpi',timer=null,RACE=null;
+const flag=cc=>String.fromCodePoint(...[...cc].map(c=>0x1F1E6+c.charCodeAt(0)-65));
 const rbox=$('#race'),rslider=$('#race-range'),rbtn=$('#race-play');
 const stopRace=()=>{clearInterval(timer);timer=null;rbtn.textContent='▶ Play'};
 function showRace(i){
@@ -298,7 +394,7 @@ function buildRace(){
   const max=Math.max(...keys.flatMap(k=>Object.values(maps[k]).map(Math.abs)),.0001);
   rbox.innerHTML='';rbox.style.height=keys.length*30+'px';
   const lanes=Object.fromEntries(keys.map(k=>{const d=document.createElement('div');d.className='lane'+(k==='MY'?' me':'');
-    d.innerHTML=`<b>${esc(P.names[k])}</b><span><i></i></span><em></em>`;rbox.appendChild(d);return[k,d]}));
+    d.innerHTML=`<b><span class="flag" aria-hidden="true">${flag(k)}</span>${esc(P.names[k])}</b><span><i></i></span><em></em>`;rbox.appendChild(d);return[k,d]}));
   RACE={cfg,keys,maps,all,max,lanes};
   rslider.min=0;rslider.max=all.length-1;
   $('#peer-h').textContent=cfg.title;
@@ -309,12 +405,11 @@ rbtn.onclick=()=>{if(timer)return stopRace();
   let i=+rslider.value>=RACE.all.length-1?0:+rslider.value;showRace(i);rbtn.textContent='❚❚ Pause';
   timer=setInterval(()=>{showRace(++i);if(i>=RACE.all.length-1)stopRace()},450)};
 rslider.oninput=()=>{stopRace();showRace(+rslider.value)};
-$('#metric').innerHTML=Object.entries(METRICS).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join('');
-$('#metric').onchange=e=>{metric=e.target.value;buildRace()};
+seg($('#metric'),Object.entries(METRICS).map(([k,v])=>[k,v.label]),metric,k=>{metric=k;buildRace()});
 buildRace();
 
 
-$('#sources').innerHTML=`<ul style="margin:0;padding-left:18px">
+$('#sources-list').innerHTML=`<ul style="margin:0;padding-left:18px">
 <li>Composite indices and contributions: <a href="${esc(M.url)}">DOSM Malaysian Economic Indicators, ${ml(M.month)}</a> (PDF, Tables 1 to 4). DOSM's open data API stops at ${ml(D.api_composite_latest)} for these indices, so the report is used.</li>
 <li>GDP, consumer and producer prices, unemployment, industrial production, wholesale &amp; retail trade, external trade: <a href="https://data.gov.my/data-catalogue">data.gov.my API</a>. Services revenue and construction work done: the files behind OpenDOSM's <a href="https://open.dosm.gov.my/dashboard/services-statistics">services</a> and <a href="https://open.dosm.gov.my/dashboard/construction-statistics">construction</a> dashboards.</li>
 <li>Country inflation and policy rates: <a href="https://data.bis.org/bulkdownload">BIS bulk downloads</a>.</li>
@@ -322,8 +417,18 @@ $('#sources').innerHTML=`<ul style="margin:0;padding-left:18px">
 <li>Insight text is generated by fixed rules in insight/build.py, not written by a person. Check the source before quoting.</li></ul>`;
 
 let t;const redraw=()=>{drawTrend();drawContrib()};
+const TABS=[...document.querySelectorAll('nav.sections [role=tab]')];
+function openTab(id,fromUser){
+  if(!TABS.some(b=>b.getAttribute('aria-controls')===id))id='overview';
+  TABS.forEach(b=>b.setAttribute('aria-selected',String(b.getAttribute('aria-controls')===id)));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===id));
+  redraw();
+  if(fromUser){history.replaceState(null,'','#'+id);const y=$('main').offsetTop-8;if(scrollY>y)scrollTo({top:y})}
+}
+TABS.forEach(b=>b.onclick=()=>openTab(b.getAttribute('aria-controls'),true));
+addEventListener('hashchange',()=>openTab(location.hash.slice(1)));
 addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(redraw,150)});
-redraw();
+openTab(location.hash.slice(1));
 </script>
 <script>
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
